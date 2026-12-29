@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { DEFAULTS, newGame, play, swap, type Game, type Settings } from '../src/rules.ts'
+import { DEFAULTS, newGame, play, refill, reshuffle, swap, take, tooEarly, type Game, type Settings } from '../src/rules.ts'
 import { chooseMove } from '../src/bot.ts'
 import { FULL, GONE, KICKED, LEFT, OTHER_TAB, type ChatLine, type FromServer, type RoomView, type ToServer } from '../src/proto.ts'
 import type { Env } from './index.ts'
@@ -186,11 +186,17 @@ export class Room extends DurableObject<Env> {
         ws.serializeAttachment(null)
         ws.close(LEFT, 'You left the room')
         return null
+      case 'draw':
+      case 'shuffle':
       case 'play':
       case 'swap': {
         if (s.phase !== 'play' || !s.game || seat < 0) return 'You are not in this game'
-        const was = s.game.turn
-        const why = m.t === 'play' ? play(s.game, s.settings, seat, m.card, m.cell) : swap(s.game, s.settings, seat, m.card)
+        const g = s.game, was = g.turn
+        const why = m.t === 'draw' ? take(g, s.settings, seat)
+          : m.t === 'shuffle' ? reshuffle(g, s.settings, seat)
+          : m.t === 'swap' ? swap(g, s.settings, seat, m.card)
+          : m.early && was !== seat ? tooEarly(g, s.settings, seat, m.card)
+          : play(g, s.settings, seat, m.card, m.cell)
         if (!why) this.afterMove(was)
         return why
       }
@@ -259,6 +265,7 @@ export class Room extends DurableObject<Env> {
     if (p.timer !== undefined && oneOf(p.timer, [0, 15, 30, 60])) n.timer = p.timer
     if (p.level !== undefined && oneOf(p.level, ['easy', 'normal', 'hard'])) n.level = p.level
     if (p.board !== undefined && oneOf(p.board, ['classic', 'shuffled'])) n.board = p.board
+    if (p.mode !== undefined && oneOf(p.mode, ['normal', 'manual'])) n.mode = p.mode
     const size = n.teams * n.perTeam
     if (size !== s.seats.length || n.teams !== s.settings.teams) {
       // People keep a seat before bots do. Nobody leaves the room: extra people watch.
@@ -328,10 +335,13 @@ export class Room extends DurableObject<Env> {
     if (s.phase === 'play' && g) {
       const seat = s.seats[g.turn], late = seat?.kind === 'human' && s.deadline !== null && now >= s.deadline
       if ((s.botAt !== null && now >= s.botAt) || late) {
-        const was = g.turn, m = chooseMove(g, s.settings, was, seat?.kind === 'bot' ? s.settings.level : 'normal')
+        const was = g.turn
+        refill(g, s.settings, was)
+        const m = g.winner === null && g.turn === was ? chooseMove(g, s.settings, was, seat?.kind === 'bot' ? s.settings.level : 'normal') : null
         if (m) {
           if (m.kind === 'play') play(g, s.settings, was, m.card, m.cell)
           else swap(g, s.settings, was, m.card)
+          refill(g, s.settings, was)
         }
         s.botAt = null
         this.afterMove(was)
@@ -367,8 +377,8 @@ export class Room extends DurableObject<Env> {
         return { pid: p, name: x.name, on: live.has(p), seat: this.seatOf(p) }
       }),
       game: g && {
-        layout: g.layout, board: g.board, lines: g.lines, turn: g.turn, swapped: g.swapped, winner: g.winner, last: g.last, shown: g.shown, n: g.n,
-        hand: seat >= 0 ? g.hands[seat] : [], deck: g.deck.length, timeLeft: s.deadline === null ? null : Math.max(0, s.deadline - Date.now()),
+        layout: g.layout, board: g.board, lines: g.lines, turn: g.turn, swapped: g.swapped, winner: g.winner, last: g.last, shown: g.shown, n: g.n, early: g.early ?? [], act: g.act ?? null,
+        hand: seat >= 0 ? g.hands[seat] : [], deck: g.deck.length, used: { n: g.discard.length, top: g.discard.at(-1) ?? -1 }, timeLeft: s.deadline === null ? null : Math.max(0, s.deadline - Date.now()),
       },
     }
   }

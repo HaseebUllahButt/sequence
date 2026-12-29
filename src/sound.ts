@@ -18,7 +18,7 @@ function noise(at: number, len: number, vol: number, freq: number, to = freq) {
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len)
   s.connect(f).connect(g).connect(ctx!.destination); s.start(t)
 }
-export type SoundName = 'place' | 'line' | 'wind' | 'pick' | 'turn' | 'win' | 'chat'
+export type SoundName = 'place' | 'line' | 'wind' | 'pick' | 'turn' | 'win' | 'chat' | 'shuffle' | 'lost'
 export function play(name: SoundName) {
   if (!soundOn || !ctx || ctx.state !== 'running' || document.hidden) return
   if (name === 'place') { noise(0, 0.05, 0.5, 2400, 900); tone(420, 0, 0.09, 0.22, 'triangle', 210); noise(0.09, 0.03, 0.14, 3000) }
@@ -27,5 +27,7 @@ export function play(name: SoundName) {
   if (name === 'pick') noise(0, 0.035, 0.16, 3800, 2400)
   if (name === 'turn') { tone(660, 0, 0.16, 0.09, 'sine'); tone(990, 0.1, 0.24, 0.08, 'sine') }
   if (name === 'win') [440, 554, 659, 880, 1109].forEach((f, i) => tone(f, i * 0.11, 0.7, 0.11, 'triangle'))
+  if (name === 'shuffle') for (let i = 0; i < 14; i++) noise(i * 0.045, 0.03, 0.2, 2600 + (i % 3) * 500, 1800)
+  if (name === 'lost') tone(300, 0, 0.32, 0.14, 'triangle', 150)
   if (name === 'chat') tone(780, 0, 0.1, 0.07, 'sine', 940)
 }

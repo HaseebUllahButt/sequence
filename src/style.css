@@ -146,9 +146,9 @@ input::placeholder{color:#b7c4b5}
 .mate.now{background:var(--ivory);color:var(--ink)}
 .clock{position:absolute;left:0;bottom:0;height:5px;width:100%;background:var(--t);transform-origin:left;animation:run var(--s) var(--d) linear both}
 @keyframes run{to{transform:scaleX(0)}}
-#foot{grid-area:foot;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:20px;min-width:0;position:relative}
-#note{min-height:24px;font-weight:700;font-size:19px;line-height:24px;text-align:center;text-shadow:0 1px 3px #000}
-#hand{--c:92px;--w:min(var(--c),calc((100% - var(--c))/(var(--n,6) - 1)));display:flex;justify-content:center;width:100%;height:calc(var(--c)*1.4)}
+#foot{grid-area:foot;display:grid;grid-template:"bank note spent" auto "bank hand spent" auto/auto minmax(0,1fr) auto;justify-items:center;align-items:end;gap:20px 16px;min-width:0;position:relative}
+#note{grid-area:note;min-height:24px;font-weight:700;font-size:19px;line-height:24px;text-align:center;text-shadow:0 1px 3px #000}
+#hand{grid-area:hand;--c:92px;--w:min(var(--c),calc((100% - var(--c))/(var(--n,6) - 1)));display:flex;justify-content:center;width:100%;height:calc(var(--c)*1.4)}
 .card{width:var(--w);height:calc(var(--c)*1.4);flex:none;transition:transform .16s cubic-bezier(.2,.9,.3,1.2)}
 .card:last-child{width:var(--c)}
 .card img{display:block;width:var(--c);height:100%;border-radius:9px;box-shadow:-2px 4px 10px #0007;pointer-events:none}
@@ -158,10 +158,23 @@ input::placeholder{color:#b7c4b5}
 @media(hover:hover){.card:not(.up):hover{transform:translateY(-8px)}}
 .card.in{animation:deal .32s cubic-bezier(.2,.8,.3,1) backwards}
 @keyframes deal{from{transform:translate(60px,-70px) rotate(14deg);opacity:0}}
-#end{position:absolute;bottom:calc(100% + 10px);display:flex;align-items:center;gap:14px}
+#bank{grid-area:bank}#spent{grid-area:spent}
+.pile{--p:62px;display:flex;flex-direction:column;align-items:center;gap:6px;min-width:74px;min-height:44px;font-weight:600;font-size:16px;line-height:1.1;border-radius:10px}
+.pile i,.pile img{display:grid;place-items:center;width:var(--p);height:calc(var(--p)*1.4);flex:none;border-radius:calc(var(--p)*.1)}
+.pile .back{border:calc(var(--p)*.06) solid var(--ivory);background:repeating-linear-gradient(45deg,#f6ecd645 0 1.5px,transparent 1.5px 7px),repeating-linear-gradient(-45deg,#f6ecd645 0 1.5px,transparent 1.5px 7px),#7f2a20}
+.pile .back,.pile img{box-shadow:1px 1px 0 #cbbf9f,2px 2px 0 #8f8468,3px 3px 0 #cbbf9f,3px 5px 10px #000a}
+.pile .gone{border:2px dashed #f6ecd680}
+.pile b{margin-left:5px;color:var(--soft)}
+.pile .drop{animation:drop .28s cubic-bezier(.2,.8,.3,1)}
+@keyframes drop{from{transform:translateY(-26px) rotate(-9deg);opacity:0}}
+.pile.call i,.pile.call img{outline:3px solid var(--gold);outline-offset:3px}.pile.call .back,.pile.call .gone{animation:call 1.1s ease-in-out infinite alternate}
+@keyframes call{to{transform:translateY(-4px)}}
+@media(hover:hover){.pile:enabled:hover{filter:brightness(1.12)}}
+.help{color:var(--soft);font-size:15px;max-width:46ch}
+#end{position:absolute;justify-self:center;bottom:calc(100% + 10px);display:flex;align-items:center;gap:14px}
 #end:empty{display:none}
-.over #end{position:static;background:var(--lac);border-radius:18px;padding:14px 18px;flex-wrap:wrap;justify-content:center;max-width:100%}
-.over #hand,.over #note{display:none}
+.over #foot{grid-template:auto/minmax(0,1fr)}.over #end{position:static;background:var(--lac);border-radius:18px;padding:14px 18px;flex-wrap:wrap;justify-content:center;max-width:100%}
+.over #hand,.over #note,.over .pile{display:none}
 .over #end strong{font:400 34px/1 "Rozha One",serif;margin-right:8px}
 .over #end .token{width:44px;height:44px}
 
@@ -173,19 +186,26 @@ input::placeholder{color:#b7c4b5}
   #side{display:none!important}
   .chatting #side{display:flex!important;position:fixed;z-index:6;inset:auto 0 0 0;height:min(70dvh,560px);max-height:none!important;border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #000a;padding-bottom:env(safe-area-inset-bottom)}
   #talk{padding-right:62px}
-  .game{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"tools" "teams" "stage" "foot";gap:8px}
+  .game{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-areas:"tools" "teams" "stage" "foot";gap:6px}
   #tools{justify-content:space-between}
-  #teams{flex-direction:row;align-self:auto;gap:8px}
-  #teams .team{flex:1;padding:6px;gap:5px;border-radius:14px}
-  .score i{width:18px;height:18px}.score .got{width:20px;height:20px}.score b{font-size:15px;line-height:22px}
-  .mate{height:44px;padding:0 6px;gap:5px;font-size:15px}
-  .mate .face{width:24px;height:24px;font-size:14px}.mate img{height:36px;width:26px;margin-right:-2px}
-  #hand{--c:clamp(64px,18vw,92px)}
-  #note{font-size:17px;min-height:22px;line-height:22px}
+  /* one thin row: each team is its players and its finished rows */
+  #teams{flex-direction:row;align-self:auto;gap:6px}
+  #teams .team{flex:1;flex-direction:row;align-items:stretch;padding:0;gap:2px;border-radius:12px}
+  .score{order:1;flex-direction:column;justify-content:center;gap:3px;padding:0 7px 0 3px}
+  .score b{display:none}
+  .score i{width:12px;height:12px;border-width:1.5px;border-color:#ffffff70}.score .got{width:13px;height:13px}
+  .mate{flex:1;height:44px;padding:0 6px;gap:6px;font-size:15px;background:none}
+  .mate .face{width:26px;height:26px;font-size:14px}.mate img{height:36px;width:26px;margin-right:0}
+  #foot{grid-template:"bank note spent" auto "hand hand hand" auto/auto minmax(0,1fr) auto;align-items:center;gap:12px 6px}
+  .pile{--p:32px;flex-direction:row;gap:9px;min-width:0;font-size:14px;text-align:left}.pile span{display:flex;flex-direction:column}.pile b{margin:0}
+  #spent{flex-direction:row-reverse;text-align:right}
+  #hand{--c:clamp(54px,min(18vw,12dvh),92px)}
+  .card.up{transform:translateY(-12px)}
+  #note{font-size:16px;min-height:20px;line-height:20px}
 }
 @media(max-width:620px){
   #app{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-  h1{font-size:clamp(64px,22vw,96px)}
+  h1{font-size:clamp(52px,19vw,96px)}
   #room{gap:16px}
   .tables{gap:8px}
   .tables .team{padding:10px 8px;gap:10px;border-radius:14px}
@@ -194,16 +214,19 @@ input::placeholder{color:#b7c4b5}
   .seat em .ic{width:16px;height:16px}
   .seat.free{height:auto;flex-direction:column;padding:4px;gap:4px}.seat.free button{flex:none;width:100%;height:44px;font-size:16px}
   .bar{width:100%;flex-direction:column;gap:10px;padding:14px}
-  .go{width:100%;flex-wrap:nowrap;gap:10px}.go .main{flex:1;min-width:0;padding:0 10px}.go .plain{padding:0 16px;font-size:17px}
+  .go{width:100%;flex-wrap:nowrap;gap:10px}.go .main{flex:1;min-width:0;padding:0 10px}
+  .go{position:sticky;bottom:-8px;z-index:1;padding:14px 0 8px;margin-top:-14px;background:linear-gradient(transparent,var(--wood) 40%)}
+  #tools{gap:4px}#tools .code{padding:0 12px;gap:8px}.go .plain{padding:0 16px;font-size:17px}
   .codebig b{font-size:52px}
   .sheet{width:calc(100vw - 24px)}
-  .mate{padding:0 5px;gap:4px;font-size:14px}.mate .face{width:22px;height:22px;font-size:13px}
+  .mate{padding:0 4px;gap:5px}
+  .two .mate{justify-content:center}.two .mate span,.two .mate img{display:none}.two .mate .face{width:30px;height:30px;font-size:16px}
 }
 /* a phone on its side */
 @media(max-height:560px) and (min-width:600px) and (max-width:999.98px){
-  .game{grid-template-columns:200px minmax(0,1fr) 210px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools stage foot" "teams stage foot"}
+  .game{--side:clamp(152px,24vw,220px);grid-template-columns:var(--side) minmax(0,1fr) var(--side);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"tools stage foot" "teams stage foot"}
   #tools{flex-wrap:wrap;justify-content:flex-start}#teams{flex-direction:column}#teams .team{flex:none}
-  #hand{flex-wrap:wrap;height:auto;--c:56px;gap:6px}#hand .card{width:var(--c)}
-  .home{gap:4px}.home h1{font-size:48px}.deal{width:92px}.dock{gap:12px}
+  #foot{grid-template:"note note" auto "bank spent" auto "hand hand" auto/1fr 1fr;align-content:center;gap:12px 6px}#hand{flex-wrap:wrap;height:auto;align-content:flex-start;--c:calc((var(--side) - 12px)/3);gap:6px}#hand .card{width:var(--c)}
+  .home{gap:4px}.home h1{font-size:48px}.deal{width:92px;gap:8px}.deal i{width:38px}.deal b{font-size:15px}.two .mate img{display:none}.dock{gap:12px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.clock{animation-duration:var(--s)!important}}

@@ -14,6 +14,7 @@ export interface Settings {
   timer: number // seconds per turn, 0 = off
   level: Level
   board: 'classic' | 'shuffled'
+  mode: 'normal' | 'manual' // manual: players draw, swap and shuffle with their own hands
 }
 export interface Line { team: number; cells: number[] }
 export interface Last { seat: number; card: number; cell: number; kind: 'place' | 'remove' | 'swap' | 'pass'; team: number; lines: number[][] }
@@ -30,10 +31,13 @@ export interface Game {
   winner: number | null // team, or -1 for a draw
   last: Last | null
   shown: (number | null)[] // the last card each seat played
-  n: number // counts changes
+  n: number // counts turns and swaps
+  early: number[] // manual: seats that lost a card by playing before their turn
+  act: Act | null // the newest thing that happened at the two piles
 }
+export interface Act { id: number; seat: number; kind: 'draw' | 'shuffle' | 'early'; card: number }
 
-export const DEFAULTS: Settings = { teams: 3, perTeam: 1, lines: 1, hand: 0, timer: 0, level: 'normal', board: 'classic' }
+export const DEFAULTS: Settings = { teams: 3, perTeam: 1, lines: 1, hand: 0, timer: 0, level: 'normal', board: 'classic', mode: 'normal' }
 
 export const suitOf = (c: number) => Math.floor(c / 13)
 export const rankOf = (c: number) => c % 13
@@ -135,7 +139,7 @@ export function newGame(s: Settings, rnd = trueRandom): Game {
   const hands = Array.from({ length: seats }, () => deck.splice(-size))
   return {
     layout: makeLayout(s.board, rnd), board: new Array(100).fill(EMPTY), lines: [], hands, deck, discard: [],
-    turn: Math.floor(rnd() * seats), swapped: false, passes: 0, winner: null, last: null, shown: new Array(seats).fill(null), n: 0,
+    turn: Math.floor(rnd() * seats), swapped: false, passes: 0, winner: null, last: null, shown: new Array(seats).fill(null), n: 0, early: [], act: null,
   }
 }
 
@@ -155,14 +159,28 @@ export function targets(g: View, card: number, team: number, locked = lockedCell
 /** A dead card has both of its places covered. */
 export const isDead = (g: View, card: number) => !isJack(card) && !g.layout.some((l, c) => l === card && g.board[c] === EMPTY)
 
+const note = (g: Game, seat: number, kind: Act['kind'], card = -1) => { g.act = { id: (g.act?.id ?? 0) + 1, seat, kind, card } }
+
+/** Makes a new bank from the used cards. */
+function renew(g: Game, seat: number, rnd: () => number) {
+  g.deck = shuffle(g.discard, rnd)
+  g.discard = []
+  note(g, seat, 'shuffle')
+}
+
 function draw(g: Game, seat: number, rnd: () => number) {
-  if (!g.deck.length && g.discard.length) { g.deck = shuffle(g.discard, rnd); g.discard = [] }
+  if (!g.deck.length && g.discard.length) renew(g, seat, rnd)
   const c = g.deck.pop()
   if (c !== undefined) g.hands[seat].push(c)
 }
 
-/** Can this seat place, take away, or swap anything? */
+/** Manual: how many cards this seat can still draw. */
+export const owed = (g: Game, s: Settings, seat: number) =>
+  s.mode === 'manual' ? Math.max(0, Math.min((s.hand || autoHand(g.hands.length)) - g.hands[seat].length, g.deck.length + g.discard.length)) : 0
+
+/** Can this seat place, take away, swap or draw anything? */
 export function canAct(g: Game, seat: number, s: Settings): boolean {
+  if (owed(g, s, seat)) return true
   const team = teamOf(seat, s), locked = lockedCells(g)
   return g.hands[seat].some((c) => targets(g, c, team, locked).length > 0 || (!g.swapped && isDead(g, c)))
 }
@@ -180,6 +198,7 @@ function endTurn(g: Game, s: Settings) {
   if (g.passes < seats * 12 && !(g.passes && stuck(g, s))) for (let i = 0; i < seats; i++) {
     g.turn = (g.turn + 1) % seats
     g.swapped = false
+    g.early = (g.early ?? []).filter((x) => x !== g.turn)
     if (canAct(g, g.turn, s)) return
   }
   // Nobody can move: most lines wins, equal lines is a draw.
@@ -212,7 +231,7 @@ export function play(g: Game, s: Settings, seat: number, card: number, cell: num
     for (const cells of made) g.lines.push({ team, cells })
     g.last = { seat, card, cell, kind: 'place', team, lines: made }
   }
-  draw(g, seat, rnd)
+  if (s.mode !== 'manual') draw(g, seat, rnd)
   if (made.length && lineCount(g, team) >= s.lines) g.winner = team
   else endTurn(g, s)
   return null
@@ -232,7 +251,44 @@ export function swap(g: Game, s: Settings, seat: number, card: number, rnd = tru
   g.passes++
   g.n++
   g.last = { seat, card, cell: -1, kind: 'swap', team: teamOf(seat, s), lines: [] }
-  draw(g, seat, rnd)
+  if (s.mode !== 'manual') draw(g, seat, rnd)
   if (!canAct(g, seat, s)) endTurn(g, s)
   return null
+}
+
+/** Manual: takes the top card of the bank. */
+export function take(g: Game, s: Settings, seat: number): string | null {
+  if (g.winner !== null) return 'The game is over'
+  if (!owed(g, s, seat)) return null // a second tap
+  if (!g.deck.length) return 'The bank is empty. Shuffle it first.'
+  g.hands[seat].push(g.deck.pop()!)
+  note(g, seat, 'draw')
+  if (g.turn === seat && !canAct(g, seat, s)) endTurn(g, s)
+  return null
+}
+
+/** Manual: when the bank is empty, any player can shuffle the used cards into it. */
+export function reshuffle(g: Game, s: Settings, seat: number, rnd = trueRandom): string | null {
+  if (g.winner !== null || s.mode !== 'manual') return 'You cannot shuffle now'
+  if (!g.deck.length && g.discard.length) renew(g, seat, rnd)
+  return null
+}
+
+/** Manual: a card played before its turn is lost. This can happen once between two turns, so nobody can use it to change a whole hand. */
+export function tooEarly(g: Game, s: Settings, seat: number, card: number): string | null {
+  if (g.winner !== null) return 'The game is over'
+  const at = g.hands[seat].indexOf(card)
+  if (s.mode !== 'manual' || at < 0 || isDead(g, card) || g.early?.includes(seat)) return 'It is not your turn'
+  g.hands[seat].splice(at, 1)
+  g.discard.push(card)
+  g.early = [...(g.early ?? []), seat]
+  note(g, seat, 'early', card)
+  return null
+}
+
+/** Manual: a bot, or the room for an absent player, fills the hand. */
+export function refill(g: Game, s: Settings, seat: number, rnd = trueRandom) {
+  if (g.winner !== null || !owed(g, s, seat)) return
+  while (owed(g, s, seat)) draw(g, seat, rnd)
+  if (g.turn === seat && !canAct(g, seat, s)) endTurn(g, s)
 }

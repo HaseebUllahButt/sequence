@@ -1,5 +1,5 @@
 import '@fontsource/rozha-one/latin-400.css'
-import '@fontsource-variable/anek-latin/wdth.css'
+import '@fontsource-variable/anek-latin/wght.css'
 import './style.css'
 import { TEAMS, cardImage, fullName, setFaces } from './art.ts'
 import facesUrl from './faces.webp'
@@ -34,6 +34,7 @@ const roomInPath = () => /^\/([A-Za-z]{4})\/?$/.exec(location.pathname)?.[1].toU
 
 const fonts = Promise.all([document.fonts.load('800 40px "Anek Latin Variable"', 'A10'), document.fonts.load('40px "Rozha One"', 'C')])
 const faceArt = new Image()
+faceArt.fetchPriority = 'low' // the first picture of the board goes first
 faceArt.src = facesUrl
 const faces = faceArt.decode().then(() => {
   setFaces(faceArt)
@@ -73,7 +74,7 @@ function showcase() {
 function aim(jump = false) {
   const st = document.getElementById('stage'), w = innerWidth, ht = innerHeight
   let to: Rect, tilt: number
-  if (st) { const r = st.getBoundingClientRect(); to = { x: r.x, y: r.y, w: r.width, h: r.height }; tilt = wide.matches ? 0.3 : 0.16 }
+  if (st) { const r = st.getBoundingClientRect(); to = { x: r.x, y: r.y, w: r.width, h: r.height }; tilt = wide.matches ? 0.3 : 0.1 }
   else if (w < 700) { to = { x: -w * 0.18, y: ht * 0.2, w: w * 1.36, h: ht * 0.48 }; tilt = 0.86 }
   else { to = { x: w * 0.5 - Math.min(w * 0.42, ht * 0.95), y: ht * 0.16, w: Math.min(w * 0.84, ht * 1.9), h: ht * 0.6 }; tilt = 0.98 }
   scene?.look(to, tilt, jump)
@@ -93,11 +94,11 @@ const nameField = (done?: () => void) =>
     h('input', { id: 'name', value: myName, maxlength: 16, placeholder: 'Your name', autocomplete: 'nickname', enterkeyhint: 'go', oninput: (e: Event) => saveName((e.target as HTMLInputElement).value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') done?.() } }))
 
 function home() {
-  document.title = 'Paanch'
+  document.title = 'Sequence'
   app.className = 'home'
   const act = (art: Node, text: string, go: () => void) => h('button', { class: 'deal', onclick: go }, h('i', {}, art), h('b', {}, text))
   fill(app,
-    h('h1', {}, 'Paanch'),
+    h('h1', {}, 'Sequence'),
     h('div', { class: 'dock' },
       h('div', { class: 'fan' },
         act(h('span', { class: 'duo' }, token(0), token(2)), 'Play bots', () => create(true)),
@@ -136,7 +137,7 @@ function askCode() {
 function invite(code: string) {
   app.className = 'home'
   const go = () => { if (!myName) { $('name').focus(); return } enter(code, false) }
-  fill(app, h('h1', {}, 'Paanch'), h('div', { class: 'dock' }, h('p', { class: 'bigcode' }, code), nameField(go), h('button', { class: 'main', onclick: go }, 'Join room')))
+  fill(app, h('h1', {}, 'Sequence'), h('div', { class: 'dock' }, h('p', { class: 'bigcode' }, code), nameField(go), h('button', { class: 'main', onclick: go }, 'Join room')))
   $('name').focus()
 }
 
@@ -153,7 +154,7 @@ addEventListener('popstate', route)
 function enter(code: string, bots: boolean) {
   if (!myName) saveName('Player')
   app.className = 'home wait'
-  fill(app, h('h1', {}, 'Paanch'), h('p', { class: 'bigcode', role: 'status' }, code))
+  fill(app, h('h1', {}, 'Sequence'), h('p', { class: 'bigcode', role: 'status' }, code))
   net = new Net(code, () => myName, {
     link: (up) => { linkUp = up; document.body.classList.toggle('offline', !up); if (!up) waiting = false },
     end: (why) => { toast(why); goHome() },
@@ -186,6 +187,13 @@ function take(v: RoomView) {
   hovered = -1
   if (picked >= 0 && (!v.game || old?.game?.hand[picked] !== v.game.hand[picked])) picked = -1
   paint()
+  const act = v.game?.act, was = old?.game
+  if (act && was && v.phase !== 'lobby' && act.id !== (was.act?.id ?? 0)) {
+    const me = act.seat === v.seat, who = v.seats[act.seat]?.name ?? 'A player'
+    if (act.kind === 'shuffle') { sound('shuffle'); toast(me ? 'You shuffled the bank' : `${who} shuffled the bank`, 'good') }
+    else if (act.kind === 'early') { if (me) sound('lost'); toast(me ? `Too early. You lost the ${fullName(act.card)}.` : `${who} played too early and lost the ${fullName(act.card)}.`, me ? 'bad' : 'good') }
+    else if (me) sound('pick')
+  }
   const mine = v.phase === 'play' && v.game!.turn === v.seat
   if (mine && !wasTurn) sound('turn')
   wasTurn = mine
@@ -205,7 +213,7 @@ function paint() {
   const v = view!
   const want = v.phase === 'lobby' ? 'lobby' : 'game'
   if (mode !== want || !document.getElementById('side')) { document.querySelectorAll<HTMLDialogElement>('dialog.rules').forEach((d) => d.close()); build(want) }
-  document.title = v.phase === 'play' && v.game!.turn === v.seat ? 'Your turn · Paanch' : `${v.code} · Paanch`
+  document.title = v.phase === 'play' && v.game!.turn === v.seat ? 'Your turn · Sequence' : `${v.code} · Sequence`
   if (want === 'lobby') { paintLobby(); if (scene) { shownGame = 0; scene.showBoard(false) } }
   else paintGame()
   paintPeople()
@@ -219,7 +227,7 @@ function build(want: string) {
     h('form', { id: 'say', onsubmit: (e: Event) => { e.preventDefault(); const i = $('msg') as HTMLInputElement, text = i.value.trim(); if (text && net?.send({ t: 'chat', text })) i.value = '' } },
       h('input', { id: 'msg', maxlength: 200, placeholder: 'Message', 'aria-label': 'Message', autocomplete: 'off', enterkeyhint: 'send' }), h('button', { class: 'round', 'aria-label': 'Send' }, icon.send())))
   if (want === 'lobby') fill(app, tools, h('main', { id: 'room' }), side)
-  else fill(app, tools, h('div', { id: 'teams' }), h('div', { id: 'stage' }), h('div', { id: 'foot' }, h('p', { id: 'note' }), h('div', { id: 'hand' }), h('div', { id: 'end' })), side)
+  else fill(app, tools, h('div', { id: 'teams' }), h('div', { id: 'stage' }), h('div', { id: 'foot' }, h('button', { id: 'bank', class: 'pile', onclick: tapBank }), h('p', { id: 'note' }), h('button', { id: 'spent', class: 'pile', onclick: tapSpent }), h('div', { id: 'hand' }), h('div', { id: 'end' })), side)
   app.classList.toggle('chatting', chatOpen)
   paintChat()
   room.disconnect()
@@ -250,7 +258,7 @@ function paintTools() {
 }
 async function share() {
   const url = `${location.origin}/${view!.code}`
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Paanch', url }) } catch { /* the player closed it */ } return }
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Sequence', url }) } catch { /* the player closed it */ } return }
   try { await navigator.clipboard.writeText(url); toast('Link copied', 'good') } catch { toast(url, 'good') }
 }
 function askLeave() {
@@ -301,6 +309,8 @@ function paintLobby() {
     h('div', { class: 'bar' },
       row('Teams', s.teams, [[2, '2'], [3, '3']], (x) => set({ teams: x as 2 | 3 })),
       row('Players in a team', s.perTeam, [[1, '1'], [2, '2']], (x) => set({ perTeam: x as 1 | 2 })),
+      row('Mode', s.mode ?? 'normal', [['normal', 'Normal'], ['manual', 'Manual']], (x) => set({ mode: x })),
+      s.mode === 'manual' ? h('p', { class: 'help' }, 'You draw your own cards from the bank. Play too early and you lose the card.') : null,
       row('Bots', s.level, [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], (x) => set({ level: x }))),
     h('div', { class: 'go' },
       h('button', { class: 'plain', 'data-k': 'rules', onclick: openRules }, host ? 'More rules' : 'Rules'),
@@ -378,6 +388,7 @@ function paintGame() {
   }
   if (g.last && g.last.seat !== v.seat) say(g.last.kind === 'swap' ? '' : `${v.seats[g.last.seat]?.name ?? 'Player'} played ${fullName(g.last.card)}`)
   const need = s.lines
+  $('teams').classList.toggle('two', s.perTeam === 2)
   fill($('teams'), ...Array.from({ length: s.teams }, (_, t) => {
     const n = lineCount(g, t)
     return h('div', { class: 'team' + (v.phase === 'play' && teamOf(g.turn) === t ? ' now' : ''), style: `--t:var(--t${t});--i:var(--i${t})` },
@@ -406,6 +417,7 @@ function paintHand() {
       isHost() ? h('button', { class: 'main', 'data-k': 'again', onclick: () => net?.send({ t: 'start' }) }, 'Play again') : null,
       isHost() ? h('button', { class: 'plain', 'data-k': 'room', onclick: () => net?.send({ t: 'lobby' }) }, 'Room') : null)
     note.textContent = ''
+    paintPiles(-1)
     hand.replaceChildren()
     const won = [...new Set(g.lines.filter((l) => l.team === w).flatMap((l) => l.cells))]
     scene?.highlight(won.length ? won : null)
@@ -414,10 +426,13 @@ function paintHand() {
   end.replaceChildren()
   const card = picked >= 0 ? g.hand[picked] : -1
   const dead = card >= 0 && isDead(g, card)
+  const due = owe(), get = g.deck ? 'Draw a card from the bank' : 'Shuffle the bank'
+  paintPiles(card)
   note.textContent = v.seat < 0 ? `${v.seats[g.turn]?.name ?? ''} is playing`
+    : due && card < 0 ? (turn ? `Your turn. ${get}` : get)
     : !turn ? (waiting ? '' : `${v.seats[g.turn]?.name ?? ''} is playing`)
     : card < 0 ? 'Your turn'
-    : dead ? (g.swapped ? 'You swapped a card this turn' : 'Both places are taken')
+    : dead ? (g.swapped ? 'You swapped a card this turn' : manual() ? 'Both places are taken. Put it on Dispense' : 'Both places are taken')
     : isWild(card) ? 'Place it on any free card' : isWind(card) ? 'Take away a rival token' : 'Tap a lit card'
   const old = new Map([...hand.children].map((e) => [(e as HTMLElement).dataset.id, e as HTMLButtonElement]))
   const seen = new Map<number, number>()
@@ -445,8 +460,39 @@ function paintHand() {
   for (const e of old.values()) e.remove()
   kids.forEach((e, i) => { if (hand.children[i] !== e) hand.insertBefore(e, hand.children[i] ?? null) })
   hand.style.setProperty('--n', String(kids.length))
-  if (dead && turn && !g.swapped) fill(end, h('button', { class: 'main', 'data-k': 'swap', onclick: () => { waiting = net?.send({ t: 'swap', card }) ?? false; picked = -1; paintHand() } }, icon.swap(), 'Swap card'))
+  if (dead && turn && !g.swapped && !manual()) fill(end, h('button', { class: 'main', 'data-k': 'swap', onclick: swapCard }, icon.swap(), 'Swap card'))
   lightUp()
+}
+
+const manual = () => view?.settings.mode === 'manual'
+/** Manual: how many cards this player must still draw. */
+function owe() {
+  const v = view!, g = v.game!
+  return manual() && v.seat >= 0 && v.phase === 'play' ? Math.max(0, Math.min((v.settings.hand || autoHand(v.seats.length)) - g.hand.length, g.deck + g.used.n)) : 0
+}
+function swapCard() { waiting = net?.send({ t: 'swap', card: view!.game!.hand[picked] }) ?? false; picked = -1; paintHand() }
+function tapBank() {
+  const g = view!.game!
+  if (!g.deck && g.used.n) net?.send({ t: 'shuffle' })
+  else if (owe()) net?.send({ t: 'draw' })
+  else $('note').textContent = 'Your hand is full'
+}
+function tapSpent() { if (myTurn() && picked >= 0 && isDead(view!.game!, view!.game!.hand[picked]) && !view!.game!.swapped) swapCard() }
+
+let topCard = -1
+/** The two piles: the bank to draw from, and the cards that were played. */
+function paintPiles(card: number) {
+  const v = view!, g = v.game!, own = manual() && v.seat >= 0, shuffleNow = own && !g.deck && g.used.n > 0, drop = own && card >= 0 && myTurn() && !g.swapped && isDead(g, card)
+  const bank = $('bank') as HTMLButtonElement, spent = $('spent') as HTMLButtonElement
+  bank.disabled = !own
+  bank.classList.toggle('call', shuffleNow || owe() > 0)
+  bank.setAttribute('aria-label', shuffleNow ? 'Shuffle the bank' : `Bank, ${g.deck} cards`)
+  bank.replaceChildren(h('i', { class: g.deck ? 'back' : 'gone' }, shuffleNow ? icon.shuffle() : null), h('span', {}, shuffleNow ? 'Shuffle' : 'Bank', h('b', {}, String(g.deck))))
+  spent.disabled = !drop
+  spent.classList.toggle('call', drop)
+  spent.setAttribute('aria-label', `Dispense, ${g.used.n} cards${g.used.top >= 0 ? `, top card ${fullName(g.used.top)}` : ''}`)
+  spent.replaceChildren(g.used.top >= 0 ? h('img', { src: cardImage(g.used.top), alt: '', class: g.used.top !== topCard ? 'drop' : undefined }) : h('i', { class: 'gone' }), h('span', {}, 'Dispense', h('b', {}, String(g.used.n))))
+  topCard = g.used.top
 }
 
 function choose(i: number) {
@@ -465,29 +511,33 @@ function lightUp() {
 
 function put(cell: number) {
   const v = view!, g = v.game!, card = g.hand[picked]
-  if (!myTurn() || card === undefined || !spots(picked).includes(cell)) return
+  if (card === undefined || !spots(picked).includes(cell)) return
+  if (!myTurn()) {
+    if (waiting) return
+    if (!manual() || g.early.includes(v.seat)) { $('note').textContent = 'Wait for your turn'; return }
+    net?.send({ t: 'play', card, cell, early: true })
+    picked = hovered = cursor = -1
+    paintHand()
+    return
+  }
   if (!net?.send({ t: 'play', card, cell })) { toast('No connection. Your move was not sent.'); return }
   // Show the move now. The room confirms it a moment later.
   const team = teamOf(v.seat), board = [...g.board], lines: Line[] = [...g.lines]
   if (isWind(card)) board[cell] = -1
   else { board[cell] = team; for (const cells of findLines(board, lines, cell, team)) lines.push({ team, cells }) }
-  const hand = [...g.hand], shown = [...g.shown]
+  const hand = [...g.hand], shown = [...g.shown], used = isWind(card) ? g.used : { n: g.used.n + 1, top: card }
   hand.splice(picked, 1)
   shown[v.seat] = card
   waiting = true
   picked = hovered = cursor = -1
-  view = { ...v, game: { ...g, board, lines, hand, shown, n: g.n + 1, last: { seat: v.seat, card, cell, kind: isWind(card) ? 'remove' : 'place', team, lines: [] } } }
+  view = { ...v, game: { ...g, board, lines, hand, shown, used, n: g.n + 1, last: { seat: v.seat, card, cell, kind: isWind(card) ? 'remove' : 'place', team, lines: [] } } }
   paintGame()
 }
 
 function tapCell(cell: number) {
   if (cell < 0 || view?.phase !== 'play' || view.seat < 0) return
   const allowed = picked >= 0 ? spots(picked) : []
-  if (allowed.includes(cell)) {
-    if (myTurn()) put(cell)
-    else if (!waiting) $('note').textContent = 'Wait for your turn'
-    return
-  }
+  if (allowed.includes(cell)) return put(cell)
   // A tap on a board card picks the same card in the hand.
   const g = view.game!, i = g.hand.findIndex((c) => c === g.layout[cell] && g.board[cell] < 0)
   if (i >= 0 && i !== picked) choose(i)

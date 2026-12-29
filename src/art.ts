@@ -97,7 +97,7 @@ const PIPS: Record<number, [number, number][]> = (() => {
 
 // Kings, queens and jacks: the traditional faces from Byron Knoll's vector-playing-cards, which are in the public domain.
 // One picture holds all twelve: a column for each suit, a row for each of jack, queen and king.
-export const FACE_W = 200, FACE_H = 323
+export const FACE_W = 150, FACE_H = 242
 let faces: CanvasImageSource | null = null
 export const setFaces = (f: CanvasImageSource) => { faces = f }
 /** Draws a face. `part` is how much of its height to show, from the top. */
@@ -111,7 +111,7 @@ function court(g: Ctx, rank: number, suit: number, x: number, y: number, w: numb
 /** Draws one card face. `big` is a full card for the hand. The small one, for the board, has one large mark or face. */
 export function drawCard(g: Ctx, card: number, x: number, y: number, w: number, h: number, big: boolean) {
   const suit = suitOf(card), rank = rankOf(card), color = suit % 2 ? RED : INK, cx = x + w / 2, cy = y + h / 2
-  const write = (size: number, tx: number, ty: number) => { g.font = `800 ${size}px "Anek Latin Variable"`; g.fontStretch = rank === 8 ? 'condensed' : 'normal'; g.fillText(RANKS[rank], tx, ty) }
+  const write = (size: number, tx: number, ty: number) => { g.font = `800 ${size}px "Anek Latin Variable"`; g.save(); g.translate(tx, ty); if (rank === 8) g.scale(0.82, 1); g.fillText(RANKS[rank], 0, 0); g.restore() }
   g.save()
   g.beginPath(); g.roundRect(x, y, w, h, w * 0.08); g.fillStyle = IVORY; g.fill()
   g.textBaseline = 'alphabetic'; g.textAlign = 'center'; g.fillStyle = color
@@ -142,7 +142,7 @@ export function drawCard(g: Ctx, card: number, x: number, y: number, w: number, 
       // The two kinds of jack do different things, so each one says what it does.
       const bh = w * 0.2
       g.fillStyle = isWild(card) ? '#2f6b45' : '#a62f22'; g.fillRect(x, cy - bh / 2, w, bh)
-      g.fillStyle = '#fff'; g.font = `800 ${w * 0.16}px "Anek Latin Variable"`; g.fontStretch = 'normal'
+      g.fillStyle = '#fff'; g.font = `800 ${w * 0.16}px "Anek Latin Variable"`
       g.fillText(isWild(card) ? 'WILD' : 'REMOVE', cx, cy + w * 0.055)
     }
   } else for (const [px, py] of PIPS[rank + 2]) {

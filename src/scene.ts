@@ -12,6 +12,9 @@ const CHIP_R = 0.315, TOP = 0.001
 const cellX = (c: number) => ((c % 10) - 4.5) * CELL_W, cellZ = (c: number) => (Math.floor(c / 10) - 4.5) * CELL_H
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** A phone needs smaller pictures, and they are ready sooner. */
+const SMALL = Math.min(innerWidth, innerHeight) < 600
+
 export class Scene {
   onReady: () => void = () => {}
   private warm: 'cold' | 'warming' | 'ready' = 'cold'
@@ -55,7 +58,7 @@ export class Scene {
     const sun = this.sun = new THREE.DirectionalLight('#fff4e4', 1.9)
     sun.position.set(-5, 11, -5.5)
     sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.mapSize.setScalar(SMALL ? 1024 : 2048)
     Object.assign(sun.shadow.camera, { left: -7.5, right: 7.5, top: 7.5, bottom: -7.5, near: 2, far: 26 })
     sun.shadow.radius = 5
     sun.shadow.bias = -0.0006
@@ -262,7 +265,7 @@ export class Scene {
     if (key === this.layoutKey) return
     this.layoutKey = key
     this.boardMat.map?.dispose()
-    const t = new THREE.CanvasTexture(drawBoard(layout, 2048))
+    const t = new THREE.CanvasTexture(drawBoard(layout, SMALL ? 1280 : 2048))
     t.colorSpace = THREE.SRGBColorSpace
     t.anisotropy = 8
     this.boardMat.map = t

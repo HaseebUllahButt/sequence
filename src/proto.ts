@@ -3,7 +3,7 @@ import type { Game, Settings } from './rules.ts'
 
 export interface SeatView { kind: 'human' | 'bot'; name: string; pid: string | null; on: boolean }
 export interface Person { pid: string; name: string; on: boolean; seat: number }
-export type GameView = Omit<Game, 'hands' | 'deck' | 'discard' | 'passes'> & { hand: number[]; deck: number; timeLeft: number | null }
+export type GameView = Omit<Game, 'hands' | 'deck' | 'discard' | 'passes'> & { hand: number[]; deck: number; used: { n: number; top: number }; timeLeft: number | null }
 export interface RoomView {
   t: 'room'
   code: string
@@ -38,7 +38,9 @@ export type ToServer =
   | { t: 'host'; pid: string }
   | { t: 'start' }
   | { t: 'lobby' }
-  | { t: 'play'; card: number; cell: number }
+  | { t: 'play'; card: number; cell: number; early?: boolean } // early: the player saw that it was not their turn
+  | { t: 'draw' }
+  | { t: 'shuffle' }
   | { t: 'swap'; card: number }
   | { t: 'chat'; text: string }
   | { t: 'leave' }

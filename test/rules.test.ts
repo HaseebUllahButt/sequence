@@ -83,3 +83,31 @@ test('the shuffle gives every card the same chance in every place', () => {
   assert.ok(Math.abs(off) < 5)
   assert.ok(Math.abs(next - (n - 1) / n) < 0.03)
 })
+
+test('manual: you draw your own card, lose a card played early, and shuffle an empty bank', () => {
+  const s = S({ teams: 2, mode: 'manual' }), g = R.newGame(s)
+  const size = g.hands[0].length, place = (seat: number) => { const c = g.hands[seat].find((x) => !R.isWind(x) && !R.isDead(g, x))!; return [c, R.targets(g, c, seat)[0]] as const }
+  g.turn = 0
+  g.hands[0][0] = 0; g.hands[1][0] = 1
+  assert.equal(R.play(g, s, 0, ...place(0)), null)
+  assert.equal(g.hands[0].length, size - 1) // no card comes by itself
+  assert.equal(R.take(g, s, 0), null)
+  assert.equal(g.hands[0].length, size)
+  assert.equal(R.take(g, s, 0), null) // a second tap gives nothing
+  assert.equal(g.hands[0].length, size)
+
+  const [card] = place(0), board = [...g.board]
+  assert.equal(R.tooEarly(g, s, 0, card), null)
+  assert.equal(g.discard.at(-1), card)
+  assert.deepEqual(g.board, board)
+  assert.equal(g.turn, 1)
+  assert.ok(R.tooEarly(g, s, 0, place(0)[0])) // once between two turns
+
+  g.discard.push(...g.deck.splice(0))
+  const n = g.discard.length
+  assert.ok(R.take(g, s, 0))
+  assert.equal(R.reshuffle(g, s, 1), null)
+  assert.equal(g.deck.length, n)
+  assert.equal(R.take(g, s, 0), null)
+  assert.equal(g.hands[0].length, size)
+})
