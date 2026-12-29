@@ -42,10 +42,15 @@ const faces = faceArt.decode().then(() => {
 const loading = Promise.all([import('./scene.ts'), fonts, faces]).then(([m]) => {
   scene = new m.Scene(canvas)
   scene.onLand = (k) => sound(k)
-  scene.onReady = () => { canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
+  scene.onReady = () => { sessionStorage.removeItem('reloaded'); canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
   ;(window as unknown as { scene: Scene }).scene = scene
   if (view) { shownGame = -1; paint() } else showcase()
-}).catch((e) => { console.error(e); toast('The 3D table could not start. Turn on graphics acceleration in this browser.') })
+}).catch((e) => {
+  console.error(e)
+  // Right after an update, an old page can ask for a file that is gone. One reload gets the new page.
+  if (/import/i.test(String(e)) && !sessionStorage.getItem('reloaded')) { sessionStorage.setItem('reloaded', '1'); location.reload(); return }
+  toast('The 3D table could not start. Turn on graphics acceleration in this browser.')
+})
 
 /** The first screen: the real board, seen low across the table, with a line being made. */
 function showcase() {
