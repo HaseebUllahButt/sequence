@@ -1,0 +1,24 @@
+{
+  "name": "chinar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build --watch & wrangler dev --port 8790",
+    "build": "vite build",
+    "check": "tsc & tsc -p worker & wait",
+    "test": "node --test test/*.test.ts",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-latin": "^6.0.1",
+    "@fontsource/rozha-one": "^6.0.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

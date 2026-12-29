@@ -1,0 +1,14 @@
+{
+  "name": "sequence",
+  "main": "worker/index.ts",
+  "account_id": "b4333551d0723ccb341cb5e64b193392",
+  "routes": [{ "pattern": "sequence.khachdikhach.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "4127", "simple": { "limit": 40, "period": 60 } }],
+  "observability": { "enabled": true }
+}
