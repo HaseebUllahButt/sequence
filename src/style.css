@@ -49,7 +49,7 @@ input::placeholder{color:#b7c4b5}
 .deal:nth-child(3){transform:rotate(7deg) translate(-6px,8px)}
 @media(hover:hover){
   .deal:nth-child(1):hover{transform:rotate(-7deg) translate(4px,-6px)}.deal:nth-child(2):hover{transform:translateY(-14px)}.deal:nth-child(3):hover{transform:rotate(7deg) translate(-4px,-6px)}
-  .main:hover{background:#fff}.seat:not(:disabled,.free):hover{transform:translateY(-4px)}.seat.free button:hover,.plain:hover,.round:hover{background:#24604f}.plain.red:hover{background:#98301f}
+  .main:hover{background:#fff}.seat:not(:disabled,.free,.me):hover,.seat.free button:hover,.plain:hover,.round:hover{background:#24604f}.plain.red:hover{background:#98301f}
 }
 .duo{display:flex;width:100%;height:100%;align-items:center;justify-content:center}.deal .duo svg{width:66%;height:66%;flex:none;margin:0 -9%}.deal .duo svg:first-child{translate:0 -14%}.deal .duo svg:last-child{translate:0 14%}
 .busy .fan{opacity:.6;pointer-events:none}
@@ -80,7 +80,7 @@ input::placeholder{color:#b7c4b5}
 /* tools, chat */
 #tools{display:flex;gap:8px;align-items:center}
 #tools .code{height:44px;padding:0 14px;border-radius:22px;background:var(--lac);display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.08em}
-#side{background:var(--lac);border-radius:18px;box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f59;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#side{background:var(--lac);border-radius:18px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #talk{padding:16px 16px 10px;position:relative}
 #talk .x{position:absolute;top:5px;right:8px;background:none}
 #log{flex:1;min-height:0;overflow-y:auto;list-style:none;padding:4px 16px 8px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
@@ -95,29 +95,26 @@ input::placeholder{color:#b7c4b5}
 .gap{flex:1}
 #room{display:flex;flex-direction:column;align-items:center;gap:22px;overflow-y:auto;scrollbar-width:none;min-height:0;padding:2px 2px 8px}
 #room>*{flex:none}
-.lobby #side{align-self:start;height:min(100%,660px)}
+.lobby #side{align-self:start;height:min(100%,560px)}
 .codebig{display:flex;align-items:center;gap:20px;border-radius:var(--r);padding:0 6px}
 .codebig b{font:400 clamp(56px,9vmin,84px)/1 "Rozha One",serif;letter-spacing:.08em;text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080}
 .codebig span{height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--lac);display:flex;align-items:center;gap:8px;font-weight:700}
-.tables{width:100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px;margin-top:34px}
-.tables .team{position:relative;min-width:0;border-radius:18px;padding:52px 20px 22px;display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--lac);box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f,0 3px 0 #0a211b,0 14px 26px #0007}
-.tables .token{position:absolute;top:-38px;width:80px;height:80px;filter:drop-shadow(0 4px 0 #0005) drop-shadow(0 8px 8px #0006)}
-.tables h2{font:400 26px/1 "Rozha One",serif;display:flex;align-items:baseline;gap:8px}
-.tables h2 small{font:500 15px/1 "Anek Latin Variable";color:var(--soft)}
-.cards{display:flex;justify-content:center;gap:12px;width:100%}
-.seat{position:relative;flex:0 1 158px;min-width:0;height:196px;border-radius:var(--r);background:var(--ivory);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px 8px;font-weight:700;box-shadow:0 6px 14px #0007;transition:transform .16s cubic-bezier(.2,.9,.3,1.2)}
-.seat>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:19px;line-height:1.2}
-.seat small{font-weight:500;margin-top:-10px}
-.seat em{position:absolute;top:9px;left:9px;color:#9a6a12}
-.face{display:grid;place-items:center;width:88px;aspect-ratio:1;flex:none;max-width:100%;font-style:normal}
-.face svg{width:100%;height:100%;display:block}
-.face.letter{border-radius:50%;background:var(--t);color:var(--ivory);font:400 46px/1 "Rozha One",serif;box-shadow:inset 0 0 0 4px var(--t),inset 0 0 0 5.5px #ffffff80}
-.seat.me{box-shadow:0 0 0 3px var(--gold),0 6px 14px #0007}
-.seat.free{background:var(--deep);color:var(--ivory);box-shadow:none;border:2px dashed #c9d4c466;padding:6px;gap:6px}
-.seat.free button{width:100%;flex:1;border-radius:8px;font-weight:700;font-size:18px}
-.seat.free .addbot{flex:none;height:48px;background:var(--lac2)}
+.tables{width:100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:14px}
+.tables .team{min-width:0;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--lac)}
+.tables h2{display:flex;align-items:center;gap:10px;font-size:21px}
+.tables .token{width:36px;height:36px}
+.tables h2 small{margin-left:auto;font-weight:500;font-size:15px;color:var(--soft)}
+.cards{display:flex;flex-direction:column;gap:8px}
+.seat{height:60px;border-radius:var(--r);background:var(--lac2);display:flex;align-items:center;gap:10px;padding:0 12px;font-weight:600;font-size:18px;min-width:0;text-align:left}
+.seat>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat small{font-weight:500;color:var(--soft)}.seat em{color:var(--gold)}
+.face{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;flex:none;font:700 18px/1 "Anek Latin Variable";font-style:normal;background:var(--t);color:var(--ivory)}
+.seat.me{background:var(--ivory);color:var(--ink)}.seat.me em{color:#8a5c0c}
+.seat.free{background:var(--deep);padding:6px;gap:6px}
+.seat.free button{height:100%;flex:1;min-width:0;border-radius:8px;font-weight:600;font-size:17px;white-space:nowrap}
+.seat.free .addbot{background:var(--lac2)}
 .away{opacity:.6}
-.bar{box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f59;display:flex;flex-wrap:wrap;justify-content:center;gap:14px 34px;background:var(--lac);border-radius:18px;padding:20px 26px}
+.bar{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 34px;background:var(--lac);border-radius:18px;padding:14px 22px}
 .go{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
 .go .main{min-width:240px}.go .main,.go .plain{min-height:58px;font-size:20px}
 .sheet.rules{width:min(460px,calc(100vw - 24px))}
@@ -143,7 +140,7 @@ input::placeholder{color:#b7c4b5}
 .score .got{width:26px;height:26px;display:block;animation:pop .5s .9s backwards}
 @keyframes pop{from{transform:scale(0) rotate(-90deg)}}
 .mate{position:relative;overflow:hidden;height:50px;border-radius:var(--r);background:var(--lac2);display:flex;align-items:center;gap:9px;padding:0 10px;font-weight:600;min-width:0;text-align:left}
-.mate .face{width:34px}.mate .face.letter{font-size:19px;background:var(--t);box-shadow:none}
+.mate .face{width:30px;height:30px;font-size:16px}
 .mate span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mate img{height:42px;width:30px;border-radius:4px;box-shadow:0 0 0 1px #0003;flex:none;margin-right:-4px}
 .mate.now{background:var(--ivory);color:var(--ink)}
@@ -173,7 +170,6 @@ input::placeholder{color:#b7c4b5}
 @media(max-width:999.98px){
   :root{--gap:8px}
   .lobby{grid-template-columns:minmax(0,1fr);max-width:760px}
-  .two .cards{gap:8px}
   #side{display:none!important}
   .chatting #side{display:flex!important;position:fixed;z-index:6;inset:auto 0 0 0;height:min(70dvh,560px);max-height:none!important;border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #000a;padding-bottom:env(safe-area-inset-bottom)}
   #talk{padding-right:62px}
@@ -183,33 +179,25 @@ input::placeholder{color:#b7c4b5}
   #teams .team{flex:1;padding:6px;gap:5px;border-radius:14px}
   .score i{width:18px;height:18px}.score .got{width:20px;height:20px}.score b{font-size:15px;line-height:22px}
   .mate{height:44px;padding:0 6px;gap:5px;font-size:15px}
-  .mate .face{width:26px}.mate .face.letter{font-size:15px}.mate img{height:36px;width:26px;margin-right:-2px}
+  .mate .face{width:24px;height:24px;font-size:14px}.mate img{height:36px;width:26px;margin-right:-2px}
   #hand{--c:clamp(64px,18vw,92px)}
   #note{font-size:17px;min-height:22px;line-height:22px}
 }
-@media(min-width:1000px) and (min-height:820px){
-  #room{gap:28px;padding-top:10px}.lobby #side{height:min(100%,772px)}
-  .cards{gap:14px}.seat{height:244px;flex-basis:182px;gap:16px}.face{width:108px}.face.letter{font-size:56px}.seat>span{font-size:21px}
-  .mate .face{width:34px}.mate .face.letter{font-size:19px}
-}
 @media(max-width:620px){
   #app{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-  h1 span{display:block}h1{font-size:clamp(52px,17vw,72px)}
+  h1{font-size:clamp(64px,22vw,96px)}
   #room{gap:16px}
-  .tables{gap:8px;margin-top:26px}
-  .tables .team{padding:38px 12px 14px;gap:10px;border-radius:14px;box-shadow:inset 0 0 0 3px var(--lac),inset 0 0 0 4.5px #c9973f,0 3px 0 #0a211b,0 10px 20px #0007}
-  .tables .token{width:60px;height:60px;top:-28px}
-  .tables h2{font-size:20px;flex-wrap:wrap;justify-content:center;gap:2px 6px}
-  .cards{flex-direction:column;gap:8px}
-  .seat{flex:none;width:100%;height:132px;gap:6px;padding:8px 4px}.two .seat{height:112px}
-  .seat>span{font-size:16px}.face{width:64px}.face.letter{font-size:34px}.two .seat .face{width:52px}.two .seat .face.letter{font-size:28px}
-  .seat em{top:5px;left:5px}.seat em .ic{width:18px;height:18px}
-  .seat.free{padding:4px;gap:4px}.seat.free button{font-size:16px}.seat.free .addbot{height:44px}
-  .bar{width:100%;flex-direction:column;gap:10px;padding:18px}
+  .tables{gap:8px}
+  .tables .team{padding:10px 8px;gap:10px;border-radius:14px}
+  .tables h2{font-size:18px;gap:7px;padding:0 2px;flex-wrap:wrap}.tables h2 small{margin:0;font-size:14px}.tables .token{width:26px;height:26px}
+  .seat{height:52px;padding:0 9px;gap:4px;font-size:16px}.tables .face{display:none}
+  .seat em .ic{width:16px;height:16px}
+  .seat.free{height:auto;flex-direction:column;padding:4px;gap:4px}.seat.free button{flex:none;width:100%;height:44px;font-size:16px}
+  .bar{width:100%;flex-direction:column;gap:10px;padding:14px}
   .go{width:100%;flex-wrap:nowrap;gap:10px}.go .main{flex:1;min-width:0;padding:0 10px}.go .plain{padding:0 16px;font-size:17px}
   .codebig b{font-size:52px}
   .sheet{width:calc(100vw - 24px)}
-  .mate{padding:0 5px;gap:4px;font-size:14px}.mate .face{width:22px}
+  .mate{padding:0 5px;gap:4px;font-size:14px}.mate .face{width:22px;height:22px;font-size:13px}
 }
 /* a phone on its side */
 @media(max-height:560px) and (min-width:600px) and (max-width:999.98px){

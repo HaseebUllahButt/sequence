@@ -1,4 +1,4 @@
-import { leafPath, veinPath } from './art.ts'
+import { leafPath } from './art.ts'
 
 type Child = Node | string | null | false | undefined
 type Props = Record<string, unknown>
@@ -23,9 +23,9 @@ const svg = (body: string, cls = 'ic', box = 24) => {
   return t.content.firstElementChild as SVGElement
 }
 const line = (d: string) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
-const LEAF = leafPath(), VEINS = veinPath()
-/** A flat picture of a team token. `fine` adds the veins of the leaf, for large sizes. */
-export const token = (team: number, cls = 'token', fine = false) => svg(`<circle cx="12" cy="12" r="11.9" fill="var(--t${team})"/><circle cx="12" cy="12" r="10.2" fill="none" stroke="var(--l${team})" stroke-width=".6"/><path d="${LEAF}" fill="var(--l${team})" transform="translate(3.4 3.4) scale(.717)"/>${fine ? `<path d="${VEINS}" fill="var(--t${team})" transform="translate(3.4 3.4) scale(.717)"/>` : ''}`, cls)
+const LEAF = leafPath()
+/** A flat picture of a team token. */
+export const token = (team: number, cls = 'token') => svg(`<circle cx="12" cy="12" r="11.9" fill="var(--t${team})"/><path d="${LEAF}" fill="var(--l${team})" transform="translate(3.4 3.4) scale(.717)"/>`, cls)
 
 export const icon = {
   back: () => svg(line('M15 5l-7 7 7 7')),

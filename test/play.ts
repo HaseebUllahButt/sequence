@@ -9,13 +9,14 @@ export function seeded(a: number) {
 
 export function match(s: R.Settings, levels: R.Level[], seed: number) {
   const rnd = seeded(seed), g = R.newGame(s, rnd)
-  let steps = 0
+  let steps = 0, gone = 0
   while (g.winner === null) {
     assert.ok(++steps < 3000, 'game never ends')
     const seat = g.turn, m = chooseMove(g, s, seat, levels[seat % s.teams], rnd)
     assert.ok(m, 'a seat with the turn always has a move')
     assert.equal(m.kind === 'play' ? R.play(g, s, seat, m.card, m.cell, rnd) : R.swap(g, s, seat, m.card, rnd), null)
-    const cards = g.deck.length + g.discard.length + g.hands.reduce((n, h) => n + h.length, 0)
+    if (m.kind === 'play' && R.isWind(m.card)) gone++
+    const cards = gone + g.deck.length + g.discard.length + g.hands.reduce((n, h) => n + h.length, 0)
     assert.equal(cards, 104)
   }
   return g.winner

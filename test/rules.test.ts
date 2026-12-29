@@ -56,3 +56,30 @@ test('a dead card can be swapped once in a turn', () => {
   assert.equal(g.hands[0].length, 4)
   assert.ok(R.swap(g, s, 0, card))
 })
+
+test('a used one-eyed jack never comes back, and its player still draws a card', () => {
+  const s = S({ teams: 2 }), g = R.newGame(s)
+  g.turn = 0
+  g.board[40] = 1
+  g.hands[0][0] = R.JACK
+  const size = g.hands[0].length, rival = [...g.hands[1]]
+  g.deck = [5]
+  assert.equal(R.play(g, s, 0, R.JACK, 40), null)
+  assert.equal(g.hands[0].length, size)
+  assert.deepEqual(g.hands[1], rival)
+  assert.ok(!g.discard.includes(R.JACK) && !g.deck.includes(R.JACK))
+})
+
+test('the shuffle gives every card the same chance in every place', () => {
+  const rounds = 40000, n = 26, seen = Array.from({ length: n }, () => new Array<number>(n).fill(0))
+  let pairs = 0
+  for (let i = 0; i < rounds; i++) {
+    const d = R.shuffle(Array.from({ length: n }, (_, k) => k))
+    d.forEach((card, place) => { seen[card][place]++; if (place && card === d[place - 1] + 1) pairs++ })
+  }
+  const want = rounds / n, chi = seen.flat().reduce((t, x) => t + (x - want) ** 2 / want, 0), free = (n - 1) ** 2
+  const off = (chi - free) / Math.sqrt(2 * free), next = pairs / rounds
+  console.log('evenness score', off.toFixed(2), '(fair is -5 to 5); neighbours kept', next.toFixed(3), '(fair is', ((n - 1) / n).toFixed(3) + ')')
+  assert.ok(Math.abs(off) < 5)
+  assert.ok(Math.abs(next - (n - 1) / n) < 0.03)
+})

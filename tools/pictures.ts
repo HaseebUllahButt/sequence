@@ -1,6 +1,8 @@
 // Draws src/wood.webp (the walnut table) and src/board.webp (the first picture of the board).
 // Run it again after a change to the art:
-//   node tools/pictures.ts <folder that has playwright-core> <browser>
+//   node tools/pictures.ts <folder that has playwright-core> <browser> [deck]
+// With a deck folder it also makes src/faces.webp from JS.svg ... KD.svg of the public domain deck at
+// https://github.com/notpeter/Vector-Playing-Cards (by Byron Knoll).
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { makeLayout } from '../src/rules.ts'
@@ -33,10 +35,25 @@ if (process.argv[2]) {
   const save = async (name: string, code: string) => {
     const url: string = await page.evaluate(`(async () => { ${rules}\n${art}\n${drawWood}\nconst seeded = ${seeded}
       const f = new FontFace('Anek Latin Variable', 'url(data:font/woff2;base64,${font})', { weight: '100 800', stretch: '75% 125%' }); document.fonts.add(await f.load())
-      return (${code}).toDataURL('image/webp', 0.74) })()`)
+      return (${code}).toDataURL('image/webp', ${name === 'faces.webp' ? 0.55 : 0.74}) })()`)
     writeFileSync(new URL('../src/' + name, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
   }
+  const data = (file: string | URL, type: string) => `data:${type};base64,${readFileSync(file).toString('base64')}`
+  if (process.argv[4]) {
+    const cards = ['J', 'Q', 'K'].flatMap((r) => ['S', 'H', 'C', 'D'].map((x) => data(`${process.argv[4]}/${r}${x}.svg`, 'image/svg+xml')))
+    await save('faces.webp', `await (async () => {
+      const c = document.createElement('canvas'); c.width = FACE_W * 4; c.height = FACE_H * 3; const g = c.getContext('2d')
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = 'high'
+      let i = 0
+      for (const src of ${JSON.stringify(cards)}) {
+        const m = new Image(); m.src = src; await m.decode()
+        // Only the framed picture in the middle of the card.
+        const W = FACE_W / 0.703, H = W * (242.667 / 167.087), x = (i % 4) * FACE_W, y = Math.floor(i / 4) * FACE_H
+        g.save(); g.beginPath(); g.rect(x, y, FACE_W, FACE_H); g.clip(); g.drawImage(m, x + FACE_W / 2 - W / 2, y + FACE_H / 2 - H / 2, W, H); g.restore(); i++
+      }
+      return c })()`)
+  }
   await save('wood.webp', 'drawWood(1024, seeded(77))')
-  await save('board.webp', `drawBoard(${JSON.stringify(makeLayout('classic'))}, 1024)`)
+  await save('board.webp', `await (async () => { const m = new Image(); m.src = '${data(new URL('../src/faces.webp', import.meta.url), 'image/webp')}'; await m.decode(); setFaces(m); return drawBoard(${JSON.stringify(makeLayout('classic'))}, 1024) })()`)
   await browser.close()
 }

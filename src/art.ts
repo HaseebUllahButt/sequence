@@ -1,5 +1,5 @@
 // All drawn art: the chinar leaf, the suits, the card faces and the board top.
-import { isCorner, isJack, isWild, rankOf, suitOf } from './rules.ts'
+import { JACK, isCorner, isJack, isWild, rankOf, suitOf } from './rules.ts'
 
 export const TEAMS = [
   { name: 'Red', chip: '#a62f22', light: '#f2b7a2', ink: '#ffb9a6' },
@@ -45,32 +45,18 @@ export function traceLeaf(p: Pen, cx: number, cy: number, r: number, flip = -1, 
   p.lineTo(...at(0.155, -0.7))
   p.quadraticCurveTo(...at(0.045, -0.48), ...at(0.035, -0.2))
 }
-/** The veins of the leaf as thin pointed strips, cut into the logo. */
-export function traceVeins(p: Pen, cx: number, cy: number, r: number, flip = -1, turn = 0) {
-  const at = placer(cx, cy, r, flip, turn), rad = Math.PI / 180
-  for (const [deg, len] of LOBES) {
-    const c = Math.cos(deg * rad), s = Math.sin(deg * rad), q = (u: number, v: number) => at(c * u - s * v, s * u + c * v)
-    p.moveTo(...q(0.05, -0.022)); p.lineTo(...q(len * 0.84, 0)); p.lineTo(...q(0.05, 0.022)); p.lineTo(...q(0.05, -0.022))
-    for (const k of [-1, 1]) { p.moveTo(...q(len * 0.36, 0)); p.lineTo(...q(len * 0.57, k * 0.17)); p.lineTo(...q(len * 0.41, 0)); p.lineTo(...q(len * 0.36, 0)) }
-  }
-}
-const asPath = (trace: typeof traceLeaf, size: number) => {
+export function leafPath(size = 24): string {
   let d = ''
   const f = (n: number) => n.toFixed(2)
-  trace({ moveTo: (x, y) => (d += `M${f(x)} ${f(y)}`), lineTo: (x, y) => (d += `L${f(x)} ${f(y)}`), quadraticCurveTo: (a, b, x, y) => (d += `Q${f(a)} ${f(b)} ${f(x)} ${f(y)}`) }, size / 2, size / 2, size * 0.5)
+  traceLeaf({ moveTo: (x, y) => (d += `M${f(x)} ${f(y)}`), lineTo: (x, y) => (d += `L${f(x)} ${f(y)}`), quadraticCurveTo: (a, b, x, y) => (d += `Q${f(a)} ${f(b)} ${f(x)} ${f(y)}`) }, size / 2, size / 2, size * 0.5)
   return d + 'Z'
 }
-export const leafPath = (size = 24) => asPath(traceLeaf, size)
-export const veinPath = (size = 24) => asPath(traceVeins, size)
 
 type Ctx = CanvasRenderingContext2D
-/** A printed token with the chinar logo, for the four corners of the board. */
+/** A flat printed token with the chinar logo, for the four corners of the board. */
 export function drawToken(g: Ctx, x: number, y: number, r: number, chip: string, light: string) {
-  const dot = (q: number, fill: string) => { g.beginPath(); g.arc(x, y, q, 0, 7); g.fillStyle = fill; g.fill() }
-  dot(r, chip)
-  g.strokeStyle = light; g.lineWidth = r * 0.05; g.beginPath(); g.arc(x, y, r * 0.86, 0, 7); g.stroke()
-  g.beginPath(); traceLeaf(g, x, y, r * 0.72); g.closePath(); g.fillStyle = light; g.fill()
-  g.beginPath(); traceVeins(g, x, y, r * 0.72); g.fillStyle = chip; g.fill()
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = chip; g.fill()
+  g.beginPath(); traceLeaf(g, x, y, r * 0.76); g.closePath(); g.fillStyle = light; g.fill()
 }
 
 export function suitPath(g: Ctx, suit: number, x: number, y: number, r: number) {
@@ -109,52 +95,20 @@ const PIPS: Record<number, [number, number][]> = (() => {
   return { 2: two, 3: [...two, [m, 0.5]], 4: four, 5: [...four, [m, 0.5]], 6: six, 7: [...six, [m, 0.25]], 8: [...six, [m, 0.25], [m, 0.75]], 9: [...eight, [m, 0.5]], 10: [...eight, [m, 1 / 6], [m, 5 / 6]] }
 })()
 
-/** Our own king, queen and jack: a bust that also reads upside down. `r` is half the panel width. */
-function court(g: Ctx, rank: number, suit: number, x: number, y: number, r: number, tall: number) {
-  const main = suit % 2 ? RED : '#27476b', dark = suit % 2 ? '#7c1a13' : '#16293f', skin = '#f0cfa6', hair = rank === 10 ? '#5b3218' : rank === 11 ? '#8d8272' : '#7a4a22'
-  g.save(); g.beginPath(); g.rect(x - r, y - tall, r * 2, tall * 2); g.fillStyle = '#fbf4e4'; g.fill(); g.clip()
-  for (const half of [0, 1]) {
-    g.save(); g.translate(x, y); g.rotate(half * Math.PI)
-    g.beginPath(); g.moveTo(-r, 0); g.lineTo(r, -r * 0.0); g.lineTo(r, -tall); g.lineTo(-r, -tall); g.closePath(); g.clip()
-    const u = r, hy = -tall * 0.56
-    // Robe with a collar and a gold band.
-    g.fillStyle = main; g.beginPath(); g.moveTo(-u * 1.1, 0); g.quadraticCurveTo(-u * 0.95, hy + u * 0.52, -u * 0.28, hy + u * 0.4); g.lineTo(u * 0.28, hy + u * 0.4); g.quadraticCurveTo(u * 0.95, hy + u * 0.52, u * 1.1, 0); g.fill()
-    g.fillStyle = dark; g.beginPath(); g.moveTo(-u * 0.32, hy + u * 0.38); g.lineTo(0, 0); g.lineTo(u * 0.32, hy + u * 0.38); g.fill()
-    g.fillStyle = GOLD; for (const k of [-1, 1]) { g.beginPath(); g.moveTo(k * u * 0.24, hy + u * 0.36); g.lineTo(k * u * 0.42, hy + u * 0.4); g.lineTo(k * u * 0.09, 0); g.lineTo(-k * u * 0.02, 0); g.fill() }
-    // Hair behind the head.
-    g.fillStyle = hair; g.beginPath()
-    if (rank === 10) g.ellipse(0, hy + u * 0.1, u * 0.46, u * 0.56, 0, 0, 7); else g.roundRect(-u * 0.38, hy - u * 0.3, u * 0.76, u * 0.62, u * 0.16)
-    g.fill()
-    g.fillStyle = skin; g.beginPath(); g.rect(-u * 0.12, hy + u * 0.2, u * 0.24, u * 0.26); g.fill()
-    g.beginPath(); g.ellipse(0, hy, u * 0.28, u * 0.36, 0, 0, 7); g.fill()
-    if (rank === 11) { g.fillStyle = hair; g.beginPath(); g.moveTo(-u * 0.29, hy + u * 0.02); g.quadraticCurveTo(-u * 0.24, hy + u * 0.6, 0, hy + u * 0.62); g.quadraticCurveTo(u * 0.24, hy + u * 0.6, u * 0.29, hy + u * 0.02); g.quadraticCurveTo(u * 0.16, hy + u * 0.14, 0, hy + u * 0.12); g.quadraticCurveTo(-u * 0.16, hy + u * 0.14, -u * 0.29, hy + u * 0.02); g.fill() }
-    // Face.
-    g.fillStyle = '#2b1b12'; for (const k of [-1, 1]) { g.beginPath(); g.arc(k * u * 0.11, hy - u * 0.04, u * 0.032, 0, 7); g.fill() }
-    g.strokeStyle = '#2b1b12'; g.lineWidth = u * 0.028; g.lineCap = 'round'
-    for (const k of [-1, 1]) { g.beginPath(); g.moveTo(k * u * 0.05, hy - u * 0.12); g.lineTo(k * u * 0.17, hy - u * 0.12); g.stroke() }
-    g.strokeStyle = '#b07a4e'; g.beginPath(); g.moveTo(0, hy - u * 0.04); g.lineTo(u * 0.035, hy + u * 0.08); g.lineTo(-u * 0.01, hy + u * 0.09); g.stroke()
-    g.strokeStyle = '#a32c22'; g.lineWidth = u * 0.04; g.beginPath(); g.moveTo(-u * 0.065, hy + u * 0.185); g.quadraticCurveTo(0, hy + u * 0.225, u * 0.065, hy + u * 0.185); g.stroke()
-    // Headwear: king's crown, queen's band with a jewel, jack's cap with a feather.
-    const top = hy - u * 0.24
-    if (rank === 11) {
-      g.fillStyle = GOLD; g.beginPath(); g.moveTo(-u * 0.4, top); g.lineTo(-u * 0.47, top - u * 0.4); g.lineTo(-u * 0.2, top - u * 0.2); g.lineTo(0, top - u * 0.5); g.lineTo(u * 0.2, top - u * 0.2); g.lineTo(u * 0.47, top - u * 0.4); g.lineTo(u * 0.4, top); g.closePath(); g.fill()
-      g.fillStyle = main; g.fillRect(-u * 0.4, top - u * 0.07, u * 0.8, u * 0.08)
-    } else if (rank === 10) {
-      g.fillStyle = GOLD; g.beginPath(); g.moveTo(-u * 0.34, top + u * 0.02); g.quadraticCurveTo(-u * 0.26, top - u * 0.28, 0, top - u * 0.42); g.quadraticCurveTo(u * 0.26, top - u * 0.28, u * 0.34, top + u * 0.02); g.quadraticCurveTo(0, top - u * 0.16, -u * 0.34, top + u * 0.02); g.fill()
-      g.fillStyle = main; g.beginPath(); g.arc(0, top - u * 0.21, u * 0.07, 0, 7); g.fill()
-    } else {
-      g.fillStyle = main; g.beginPath(); g.moveTo(-u * 0.42, top + u * 0.03); g.quadraticCurveTo(-u * 0.44, top - u * 0.36, u * 0.05, top - u * 0.34); g.quadraticCurveTo(u * 0.44, top - u * 0.3, u * 0.42, top + u * 0.03); g.fill()
-      g.fillStyle = GOLD; g.fillRect(-u * 0.44, top - u * 0.04, u * 0.88, u * 0.1)
-      g.strokeStyle = GOLD; g.lineWidth = u * 0.07; g.beginPath(); g.moveTo(u * 0.3, top - u * 0.08); g.quadraticCurveTo(u * 0.62, top - u * 0.3, u * 0.55, top - u * 0.62); g.stroke()
-    }
-    g.fillStyle = suit % 2 ? RED : INK; suitPath(g, suit, -u * 0.72, -tall + u * 0.34, u * 0.2); g.fill()
-    g.restore()
-  }
+// Kings, queens and jacks: the traditional faces from Byron Knoll's vector-playing-cards, which are in the public domain.
+// One picture holds all twelve: a column for each suit, a row for each of jack, queen and king.
+export const FACE_W = 200, FACE_H = 323
+let faces: CanvasImageSource | null = null
+export const setFaces = (f: CanvasImageSource) => { faces = f }
+/** Draws a face. `part` is how much of its height to show, from the top. */
+function court(g: Ctx, rank: number, suit: number, x: number, y: number, w: number, part: number) {
+  if (!faces) return
+  g.save(); g.globalCompositeOperation = 'multiply'
+  g.drawImage(faces, suit * FACE_W, (rank - JACK) * FACE_H, FACE_W, FACE_H * part, x, y, w, ((w * FACE_H) / FACE_W) * part)
   g.restore()
-  g.strokeStyle = main; g.lineWidth = r * 0.045; g.strokeRect(x - r, y - tall, r * 2, tall * 2)
 }
 
-/** Draws one card face. `big` is a full card for the hand. The small one, for the board, shows only its number and suit. */
+/** Draws one card face. `big` is a full card for the hand. The small one, for the board, has one large mark or face. */
 export function drawCard(g: Ctx, card: number, x: number, y: number, w: number, h: number, big: boolean) {
   const suit = suitOf(card), rank = rankOf(card), color = suit % 2 ? RED : INK, cx = x + w / 2, cy = y + h / 2
   const write = (size: number, tx: number, ty: number) => { g.font = `800 ${size}px "Anek Latin Variable"`; g.fontStretch = rank === 8 ? 'condensed' : 'normal'; g.fillText(RANKS[rank], tx, ty) }
@@ -164,24 +118,32 @@ export function drawCard(g: Ctx, card: number, x: number, y: number, w: number, 
   if (!big) {
     write(w * 0.46, x + w * 0.27, y + w * 0.45)
     suitPath(g, suit, x + w * 0.74, y + w * 0.29, w * 0.145); g.fill()
-    suitPath(g, suit, cx, y + h * 0.65, w * 0.27); g.fill()
+    if (rank === 10 || rank === 11) {
+      g.beginPath(); g.roundRect(x, y, w, h, w * 0.08); g.clip()
+      court(g, rank, suit, x + w * 0.04, y + h - w * 0.74, w * 0.92, 0.5)
+    }
+    else { suitPath(g, suit, cx, y + h * 0.65, w * 0.27); g.fill() }
     g.restore()
     return
   }
+  const face = rank >= 9 && rank < 12, size = face ? 0.215 : 0.27, side = face ? 0.092 : 0.135
   for (const half of [0, 1]) {
     g.save(); g.translate(cx, cy); g.rotate(half * Math.PI); g.translate(-cx, -cy); g.fillStyle = color
-    write(w * 0.27, x + w * 0.135, y + w * 0.265); suitPath(g, suit, x + w * 0.135, y + w * 0.385, w * 0.077); g.fill()
+    write(w * size, x + w * side, y + w * (size - 0.005)); suitPath(g, suit, x + w * side, y + w * size * 1.42, w * size * 0.28); g.fill()
     g.restore()
   }
   if (rank === 12) { suitPath(g, suit, cx, cy, w * 0.25); g.fill() }
   else if (rank >= 9) {
-    court(g, rank, suit, cx, cy, w * 0.255, h * 0.4)
+    const pw = w * 0.66
+    const ph = (pw * FACE_H) / FACE_W
+    court(g, rank, suit, cx - pw / 2, cy - ph / 2, pw, 1)
+    g.strokeStyle = INK; g.lineWidth = w * 0.007; g.strokeRect(cx - pw / 2, cy - ph / 2, pw, ph)
     if (isJack(card)) {
-      // The two kinds of jack do different things: plus places anywhere, minus takes a token away.
-      const bx = x + w * 0.84, by = y + w * 0.17, r = w * 0.115
-      g.beginPath(); g.arc(bx, by, r, 0, 7); g.fillStyle = isWild(card) ? '#2f6b45' : '#a62f22'; g.fill()
-      g.fillStyle = '#fff'; g.fillRect(bx - r * 0.56, by - r * 0.13, r * 1.12, r * 0.26)
-      if (isWild(card)) g.fillRect(bx - r * 0.13, by - r * 0.56, r * 0.26, r * 1.12)
+      // The two kinds of jack do different things, so each one says what it does.
+      const bh = w * 0.2
+      g.fillStyle = isWild(card) ? '#2f6b45' : '#a62f22'; g.fillRect(x, cy - bh / 2, w, bh)
+      g.fillStyle = '#fff'; g.font = `800 ${w * 0.16}px "Anek Latin Variable"`; g.fontStretch = 'normal'
+      g.fillText(isWild(card) ? 'WILD' : 'REMOVE', cx, cy + w * 0.055)
     }
   } else for (const [px, py] of PIPS[rank + 2]) {
     const ty = y + h * (0.17 + 0.66 * py)
@@ -198,7 +160,8 @@ export function cardImage(card: number): string {
   if (!u) {
     const c = document.createElement('canvas'); c.width = 220; c.height = 308
     drawCard(c.getContext('2d')!, card, 0, 0, 220, 308, true)
-    cache.set(card, (u = c.toDataURL('image/png')))
+    u = c.toDataURL('image/png')
+    if (faces) cache.set(card, u)
   }
   return u
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, drawBoard, traceLeaf, traceVeins } from './art.ts'
+import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, drawBoard, traceLeaf } from './art.ts'
 import type { Line } from './rules.ts'
 import { FOV, fit, type Rect } from './camera.ts'
 import woodUrl from './wood.webp'
@@ -116,34 +116,24 @@ export class Scene {
     this.marks.frustumCulled = false
     this.set.add(this.marks)
 
-    // Tokens: a turned disc with a raised chinar leaf.
+    // Tokens: a turned disc with a flat chinar leaf.
     const profile = [[0, 0], [0.27, 0], [0.305, 0.02], [CHIP_R, 0.045], [CHIP_R, 0.085], [0.302, 0.108], [0.272, 0.115], [0.262, 0.1], [0, 0.1]].map(([x, y]) => new THREE.Vector2(x, y))
     const smooth = new THREE.LatheGeometry(profile, 44).toNonIndexed()
     const leafShape = new THREE.Shape()
     traceLeaf(leafShape, 0, 0, 0.232, 1)
-    const leaf = new THREE.ExtrudeGeometry(leafShape, { depth: 0.014, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 4 })
+    const leaf = new THREE.ShapeGeometry(leafShape, 4).toNonIndexed()
     leaf.rotateX(-Math.PI / 2)
-    leaf.translate(0, 0.1, 0)
-    const cuts = new THREE.ShapePath()
-    traceVeins(cuts, 0, 0, 0.232, 1)
-    const veins = new THREE.ShapeGeometry(cuts.toShapes()).toNonIndexed()
-    veins.rotateX(-Math.PI / 2)
-    veins.translate(0, 0.1275, 0)
+    leaf.translate(0, 0.102, 0)
     const chipMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#363636', shininess: 55 })
-    const all = [...TEAMS, { chip: '#f1e4c6', light: '#17503f' }].map((t) => {
+    this.meshes = TEAMS.map((t) => {
       const paint = (g: THREE.BufferGeometry, hex: string) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); const q = g.clone(); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q }
-      const m = new THREE.InstancedMesh(mergeGeometries([paint(smooth, t.chip), paint(leaf, t.light), paint(veins, t.chip)])!, chipMat, 110)
+      const m = new THREE.InstancedMesh(mergeGeometries([paint(smooth, t.chip), paint(leaf, t.light)])!, chipMat, 110)
       m.count = 0
       m.castShadow = m.receiveShadow = true
       m.frustumCulled = false
       this.set.add(m)
       return m
     })
-    // The four free corners hold ivory tokens that belong to everyone.
-    const corners = all.pop()!
-    this.meshes = all
-    ;[0, 9, 90, 99].forEach((c, i) => corners.setMatrixAt(i, new THREE.Matrix4().makeScale(1.13, 1, 1.13).setPosition(cellX(c), 0, cellZ(c))))
-    corners.count = 4
     const rim = new THREE.TorusGeometry(CHIP_R + 0.006, 0.026, 8, 44)
     rim.rotateX(Math.PI / 2)
     this.rims = new THREE.InstancedMesh(rim, new THREE.MeshPhongMaterial({ color: '#fffaf0', specular: '#5a5a5a', shininess: 55, emissive: '#4a4436' }), 100)

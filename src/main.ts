@@ -1,14 +1,14 @@
 import '@fontsource/rozha-one/latin-400.css'
 import '@fontsource-variable/anek-latin/wdth.css'
 import './style.css'
-import { TEAMS, cardImage, fullName } from './art.ts'
+import { TEAMS, cardImage, fullName, setFaces } from './art.ts'
+import facesUrl from './faces.webp'
 import { autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
 import type { ChatLine, Person, RoomView } from './proto.ts'
 import type { Scene } from './scene.ts'
 import { Net } from './net.ts'
 import { play as sound, setSound, soundOn } from './sound.ts'
 import { fill, h, icon, toast, token } from './ui.ts'
-import { face } from './faces.ts'
 import { flat, type Rect } from './camera.ts'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -33,7 +33,13 @@ const roomInPath = () => /^\/([A-Za-z]{4})\/?$/.exec(location.pathname)?.[1].toU
 // ---------- the 3D table loads beside the first screen
 
 const fonts = Promise.all([document.fonts.load('800 40px "Anek Latin Variable"', 'A10'), document.fonts.load('40px "Rozha One"', 'C')])
-const loading = Promise.all([import('./scene.ts'), fonts]).then(([m]) => {
+const faceArt = new Image()
+faceArt.src = facesUrl
+const faces = faceArt.decode().then(() => {
+  setFaces(faceArt)
+  if (view?.game) { document.getElementById('hand')?.replaceChildren(); paint() }
+}).catch(() => {})
+const loading = Promise.all([import('./scene.ts'), fonts, faces]).then(([m]) => {
   scene = new m.Scene(canvas)
   scene.onLand = (k) => sound(k)
   scene.onReady = () => { canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
@@ -82,11 +88,11 @@ const nameField = (done?: () => void) =>
     h('input', { id: 'name', value: myName, maxlength: 16, placeholder: 'Your name', autocomplete: 'nickname', enterkeyhint: 'go', oninput: (e: Event) => saveName((e.target as HTMLInputElement).value), onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter') done?.() } }))
 
 function home() {
-  document.title = 'Khach Sequence'
+  document.title = 'Paanch'
   app.className = 'home'
   const act = (art: Node, text: string, go: () => void) => h('button', { class: 'deal', onclick: go }, h('i', {}, art), h('b', {}, text))
   fill(app,
-    h('h1', {}, h('span', {}, 'Khach '), 'Sequence'),
+    h('h1', {}, 'Paanch'),
     h('div', { class: 'dock' },
       h('div', { class: 'fan' },
         act(h('span', { class: 'duo' }, token(0), token(2)), 'Play bots', () => create(true)),
@@ -125,7 +131,7 @@ function askCode() {
 function invite(code: string) {
   app.className = 'home'
   const go = () => { if (!myName) { $('name').focus(); return } enter(code, false) }
-  fill(app, h('h1', {}, h('span', {}, 'Khach '), 'Sequence'), h('div', { class: 'dock' }, h('p', { class: 'bigcode' }, code), nameField(go), h('button', { class: 'main', onclick: go }, 'Join room')))
+  fill(app, h('h1', {}, 'Paanch'), h('div', { class: 'dock' }, h('p', { class: 'bigcode' }, code), nameField(go), h('button', { class: 'main', onclick: go }, 'Join room')))
   $('name').focus()
 }
 
@@ -142,7 +148,7 @@ addEventListener('popstate', route)
 function enter(code: string, bots: boolean) {
   if (!myName) saveName('Player')
   app.className = 'home wait'
-  fill(app, h('h1', {}, h('span', {}, 'Khach '), 'Sequence'), h('p', { class: 'bigcode', role: 'status' }, code))
+  fill(app, h('h1', {}, 'Paanch'), h('p', { class: 'bigcode', role: 'status' }, code))
   net = new Net(code, () => myName, {
     link: (up) => { linkUp = up; document.body.classList.toggle('offline', !up); if (!up) waiting = false },
     end: (why) => { toast(why); goHome() },
@@ -194,7 +200,7 @@ function paint() {
   const v = view!
   const want = v.phase === 'lobby' ? 'lobby' : 'game'
   if (mode !== want || !document.getElementById('side')) { document.querySelectorAll<HTMLDialogElement>('dialog.rules').forEach((d) => d.close()); build(want) }
-  document.title = v.phase === 'play' && v.game!.turn === v.seat ? 'Your turn · Khach Sequence' : `${v.code} · Khach Sequence`
+  document.title = v.phase === 'play' && v.game!.turn === v.seat ? 'Your turn · Paanch' : `${v.code} · Paanch`
   if (want === 'lobby') { paintLobby(); if (scene) { shownGame = 0; scene.showBoard(false) } }
   else paintGame()
   paintPeople()
@@ -239,7 +245,7 @@ function paintTools() {
 }
 async function share() {
   const url = `${location.origin}/${view!.code}`
-  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Khach Sequence', url }) } catch { /* the player closed it */ } return }
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'Paanch', url }) } catch { /* the player closed it */ } return }
   try { await navigator.clipboard.writeText(url); toast('Link copied', 'good') } catch { toast(url, 'good') }
 }
 function askLeave() {
@@ -266,6 +272,8 @@ function bubble(c: ChatLine) {
   setTimeout(() => b.remove(), 4500)
 }
 
+const letter = (name: string) => h('i', { class: 'face' }, name.startsWith('Bot ') ? name.slice(4) : Array.from(name)[0]?.toUpperCase() ?? '?')
+
 // ---------- the room before a game
 
 function paintLobby() {
@@ -278,12 +286,12 @@ function paintLobby() {
       h('button', { class: 'sit', 'data-k': k, onclick: () => net?.send({ t: 'sit', seat: i }) }, 'Sit here'),
       host ? h('button', { class: 'addbot', 'data-k': k + 'b', onclick: () => net?.send({ t: 'bot', seat: i }) }, 'Add bot') : null)
     return h('button', { class: 'seat' + (me ? ' me' : '') + (x.on ? '' : ' away'), 'data-k': k, 'data-pid': x.pid, disabled: !(me || host), onclick: () => seatMenu(i) },
-      x.pid && v.host === x.pid ? h('em', { title: 'Host' }, icon.crown()) : null, face(x.name, x.kind === 'bot'), h('span', {}, x.name), x.on ? null : h('small', {}, 'away'))
+      letter(x.name), h('span', {}, x.name), x.on ? null : h('small', {}, 'away'), x.pid && v.host === x.pid ? h('em', { title: 'Host' }, icon.crown()) : null)
   }
   fill($('room'),
     h('button', { class: 'codebig', 'data-k': 'bigcode', 'aria-label': `Share room ${v.code}`, onclick: share }, h('b', {}, v.code), h('span', {}, icon.share(), 'Share')),
     h('div', { class: 'tables' + (s.perTeam === 2 ? ' two' : ''), style: `--n:${s.teams}` }, ...Array.from({ length: s.teams }, (_, t) =>
-      h('div', { class: 'team', style: `--t:var(--t${t})` }, token(t, 'token', true), h('h2', {}, TEAMS[t].name, v.wins[t] ? h('small', {}, `${v.wins[t]} won`) : null), h('div', { class: 'cards' }, ...Array.from({ length: s.perTeam }, (_, k) => seat(t + k * s.teams)))))),
+      h('div', { class: 'team', style: `--t:var(--t${t})` }, h('h2', {}, token(t), TEAMS[t].name, v.wins[t] ? h('small', {}, `${v.wins[t]} won`) : null), h('div', { class: 'cards' }, ...Array.from({ length: s.perTeam }, (_, k) => seat(t + k * s.teams)))))),
     watching.length ? h('p', { class: 'watch' }, 'Watching: ', ...watching.flatMap((p, i) => [i ? ', ' : null, host && p.pid !== v.you ? h('button', { class: 'link', onclick: () => personMenu(p) }, p.name) : p.name])) : null,
     h('div', { class: 'bar' },
       row('Teams', s.teams, [[2, '2'], [3, '3']], (x) => set({ teams: x as 2 | 3 })),
@@ -373,7 +381,7 @@ function paintGame() {
         const i = t + k * s.teams, x = v.seats[i], card = g.shown[i], now = v.phase === 'play' && g.turn === i
         const can = !!x && ((x.kind === 'human' && i !== v.seat && isHost()) || (x.kind === 'bot' && v.seat < 0 && v.phase === 'play'))
         return h('button', { class: 'mate' + (now ? ' now' : '') + (x?.on === false ? ' away' : ''), 'data-k': 'mate' + i, 'data-pid': x?.pid ?? undefined, disabled: !can, 'aria-current': now ? 'true' : undefined, onclick: () => seatMenu(i) },
-          x ? face(x.name, x.kind === 'bot') : null,
+          x ? letter(x.name) : null,
           h('span', {}, i === v.seat ? 'You' : x?.name ?? 'Empty'),
           card != null ? h('img', { src: cardImage(card), alt: `Last card: ${fullName(card)}`, width: 30, height: 42 }) : null,
           now && turnEnds ? h('i', { class: 'clock', style: `--s:${s.timer}s;--d:${Math.min(0, (turnEnds - performance.now()) / 1000 - s.timer)}s` }) : null)

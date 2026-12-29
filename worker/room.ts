@@ -25,7 +25,7 @@ interface State {
 }
 interface Tag { pid: string }
 
-const BOT_NAMES = ['Kesar', 'Badam', 'Kahwa', 'Wular', 'Zoji', 'Shikara', 'Gulmarg', 'Kangri']
+const BOT_NAMES = Array.from({ length: 6 }, (_, i) => `Bot ${i + 1}`)
 const MAX_PEOPLE = 12
 const AWAY_PLAY = 15_000, AWAY_LOBBY = 45_000, EMPTY_ROOM = 6 * 3600_000
 

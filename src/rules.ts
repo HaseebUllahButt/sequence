@@ -46,7 +46,16 @@ export const isCorner = (cell: number) => cell === 0 || cell === 9 || cell === 9
 export const autoHand = (seats: number) => (seats <= 2 ? 7 : seats <= 4 ? 6 : 5)
 export const autoLines = (teams: number) => (teams === 2 ? 2 : 1)
 
-export function shuffle<T>(a: T[], rnd = Math.random): T[] {
+const pool = new Uint32Array(512)
+let used = pool.length
+/** True random numbers from the machine's secure source, from 0 up to 1, in 2^53 even steps. */
+export function trueRandom(): number {
+  if (used >= pool.length) { crypto.getRandomValues(pool); used = 0 }
+  return ((pool[used++] >>> 5) * 67108864 + (pool[used++] >>> 6)) / 9007199254740992
+}
+
+/** Fisher-Yates: every order of the cards has the same chance. */
+export function shuffle<T>(a: T[], rnd = trueRandom): T[] {
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1))
     ;[a[i], a[j]] = [a[j], a[i]]
@@ -58,7 +67,7 @@ export function shuffle<T>(a: T[], rnd = Math.random): T[] {
  * Our own board: every card and its twin sit opposite each other through the centre.
  * The low cards start at two corners and the aces meet in the middle.
  */
-export function makeLayout(kind: Settings['board'], rnd = Math.random): number[] {
+export function makeLayout(kind: Settings['board'], rnd = trueRandom): number[] {
   const cards: number[] = []
   for (let r = 0; r < 13; r++) if (r !== JACK) for (const s of [0, 1, 2, 3]) cards.push(s * 13 + r)
   const half: number[] = []
@@ -117,7 +126,7 @@ export function findLines(board: number[], lines: Line[], cell: number, team: nu
 export const teamOf = (seat: number, s: Pick<Settings, 'teams'>) => seat % s.teams
 export const lineCount = (g: Pick<Game, 'lines'>, team: number) => g.lines.reduce((n, l) => n + (l.team === team ? 1 : 0), 0)
 
-export function newGame(s: Settings, rnd = Math.random): Game {
+export function newGame(s: Settings, rnd = trueRandom): Game {
   const seats = s.teams * s.perTeam
   const deck: number[] = []
   for (let d = 0; d < 2; d++) for (let c = 0; c < 52; c++) deck.push(c)
@@ -158,9 +167,17 @@ export function canAct(g: Game, seat: number, s: Settings): boolean {
   return g.hands[seat].some((c) => targets(g, c, team, locked).length > 0 || (!g.swapped && isDead(g, c)))
 }
 
+/** True when no card left in the game has a place on the board, for any team. */
+function stuck(g: Game, s: Settings): boolean {
+  const locked = lockedCells(g), left = new Set([...g.hands.flat(), ...g.deck, ...g.discard])
+  for (const card of left) for (let t = 0; t < s.teams; t++) if (targets(g, card, t, locked).length) return false
+  return true
+}
+
 function endTurn(g: Game, s: Settings) {
   const seats = g.hands.length
-  for (let i = 0; i < seats; i++) {
+  // `passes` counts swaps since the last played card. It stops a game that only swaps.
+  if (g.passes < seats * 12 && !(g.passes && stuck(g, s))) for (let i = 0; i < seats; i++) {
     g.turn = (g.turn + 1) % seats
     g.swapped = false
     if (canAct(g, g.turn, s)) return
@@ -172,7 +189,7 @@ function endTurn(g: Game, s: Settings) {
 }
 
 /** Plays a card. Returns an error text, or null when the move was made. */
-export function play(g: Game, s: Settings, seat: number, card: number, cell: number, rnd = Math.random): string | null {
+export function play(g: Game, s: Settings, seat: number, card: number, cell: number, rnd = trueRandom): string | null {
   if (g.winner !== null) return 'The game is over'
   if (g.turn !== seat) return 'It is not your turn'
   const at = g.hands[seat].indexOf(card)
@@ -180,8 +197,10 @@ export function play(g: Game, s: Settings, seat: number, card: number, cell: num
   const team = teamOf(seat, s)
   if (!Number.isInteger(cell) || !targets(g, card, team).includes(cell)) return 'That card cannot go there'
   g.hands[seat].splice(at, 1)
-  g.discard.push(card)
+  // A used one-eyed jack leaves the game. Other cards can come back when the pack runs out.
+  if (!isWind(card)) g.discard.push(card)
   g.shown[seat] = card
+  g.passes = 0
   g.n++
   let made: number[][] = []
   if (isWind(card)) {
@@ -200,7 +219,7 @@ export function play(g: Game, s: Settings, seat: number, card: number, cell: num
 }
 
 /** Swaps one dead card for a new one. Allowed once in a turn. */
-export function swap(g: Game, s: Settings, seat: number, card: number, rnd = Math.random): string | null {
+export function swap(g: Game, s: Settings, seat: number, card: number, rnd = trueRandom): string | null {
   if (g.winner !== null) return 'The game is over'
   if (g.turn !== seat) return 'It is not your turn'
   if (g.swapped) return 'You can swap one card in a turn'
@@ -210,6 +229,7 @@ export function swap(g: Game, s: Settings, seat: number, card: number, rnd = Mat
   g.hands[seat].splice(at, 1)
   g.discard.push(card)
   g.swapped = true
+  g.passes++
   g.n++
   g.last = { seat, card, cell: -1, kind: 'swap', team: teamOf(seat, s), lines: [] }
   draw(g, seat, rnd)
