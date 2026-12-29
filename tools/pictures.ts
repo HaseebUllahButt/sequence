@@ -1,10 +1,11 @@
-// Draws src/wood.webp, the walnut table. Run it again only to change the wood:
-//   node tools/wood.ts <folder that has playwright-core> <browser>
+// Draws src/wood.webp (the walnut table) and src/board.webp (the first picture of the board).
+// Run it again after a change to the art:
+//   node tools/pictures.ts <folder that has playwright-core> <browser>
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { traceLeaf } from '../src/art.ts'
+import { makeLayout } from '../src/rules.ts'
 
-/** Walnut with a few leaves carved into it. */
+/** Plain walnut. */
 function drawWood(size: number, rnd: () => number): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = size
   const g = c.getContext('2d')!
@@ -19,11 +20,6 @@ function drawWood(size: number, rnd: () => number): HTMLCanvasElement {
       g.stroke()
     }
   }
-  for (const [x, y, r, t] of [[0.2, 0.26, 0.12, 0.5], [0.72, 0.17, 0.08, -0.7], [0.52, 0.62, 0.1, 2.5], [0.14, 0.78, 0.075, -0.2], [0.85, 0.7, 0.12, 0.9]]) {
-    for (const [d, col] of [[0.004, 'rgba(190,126,78,.3)'], [0, 'rgba(18,7,3,.62)']] as const) {
-      g.strokeStyle = col; g.lineWidth = size * 0.0032; g.beginPath(); traceLeaf(g, (x + d) * size, (y + d) * size, r * size, -1, t); g.closePath(); g.stroke()
-    }
-  }
   return c
 }
 
@@ -32,7 +28,15 @@ if (process.argv[2]) {
   const { chromium } = createRequire(process.argv[2] + '/')('playwright-core')
   const browser = await chromium.launch({ executablePath: process.argv[3], headless: true }), page = await browser.newPage()
   const art = stripTypeScriptTypes(readFileSync(new URL('../src/art.ts', import.meta.url), 'utf8')).replace(/^import .*$/gm, '').replace(/^export /gm, '')
-  const url: string = await page.evaluate(`(() => { ${art}\n${drawWood}\nconst seeded = ${seeded}\nreturn drawWood(1024, seeded(77)).toDataURL('image/webp', 0.72) })()`)
-  writeFileSync(new URL('../src/wood.webp', import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
+  const rules = stripTypeScriptTypes(readFileSync(new URL('../src/rules.ts', import.meta.url), 'utf8')).replace(/^export /gm, '')
+  const font = readFileSync(new URL('../node_modules/@fontsource-variable/anek-latin/files/anek-latin-latin-wdth-normal.woff2', import.meta.url)).toString('base64')
+  const save = async (name: string, code: string) => {
+    const url: string = await page.evaluate(`(async () => { ${rules}\n${art}\n${drawWood}\nconst seeded = ${seeded}
+      const f = new FontFace('Anek Latin Variable', 'url(data:font/woff2;base64,${font})', { weight: '100 800', stretch: '75% 125%' }); document.fonts.add(await f.load())
+      return (${code}).toDataURL('image/webp', 0.74) })()`)
+    writeFileSync(new URL('../src/' + name, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
+  }
+  await save('wood.webp', 'drawWood(1024, seeded(77))')
+  await save('board.webp', `drawBoard(${JSON.stringify(makeLayout('classic'))}, 1024)`)
   await browser.close()
 }

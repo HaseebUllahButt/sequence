@@ -5,7 +5,7 @@
   font-family:"Anek Latin Variable",system-ui,sans-serif;font-size:17px;line-height:1.3;color:var(--ivory)
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--wood)}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--wood) url(./wood.webp) center/900px}
 button,input{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;touch-action:manipulation}
 button:disabled{cursor:default}
@@ -13,11 +13,13 @@ button:disabled{cursor:default}
 .hush{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .ic{width:22px;height:22px;flex:none;display:block}
 .token{width:28px;height:28px;flex:none;display:block}
+#poster{position:fixed;left:0;top:0;max-width:none;transform-origin:0 0;border-radius:20px;box-shadow:0 0 0 9px #8c5a2b;visibility:hidden;backface-visibility:hidden}
+#poster.on{visibility:visible}
 #table{position:fixed;inset:0;width:100vw;height:100dvh;display:block;opacity:0;transition:opacity .4s;touch-action:manipulation}
 #table.ready{opacity:1}
 #app{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #app>*{pointer-events:auto}
-h1{font:400 clamp(64px,13vmin,132px)/.9 "Rozha One",serif;color:var(--ivory);text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080;pointer-events:none!important}
+h1{font:400 clamp(56px,11vmin,116px)/.9 "Rozha One",serif;color:var(--ivory);text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080;pointer-events:none!important;text-align:center}
 h2{font-size:20px;font-weight:700;line-height:1.1}
 
 .main,.plain{min-height:48px;padding:0 22px;border-radius:var(--r);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;transition:transform .12s,background .15s}
@@ -33,7 +35,7 @@ input::placeholder{color:#b7c4b5}
 
 /* first screen */
 .home{display:flex;flex-direction:column;align-items:center;justify-content:space-between}
-.home h1{margin-top:clamp(8px,4vh,40px)}
+.home h1{margin-top:clamp(4px,2.4vh,28px)}
 .dock{display:flex;flex-direction:column;align-items:center;gap:20px;padding-bottom:clamp(4px,3vh,28px)}
 .name input{width:min(280px,80vw);text-align:center;font-weight:600}
 .fan{display:flex;justify-content:center}
@@ -47,8 +49,9 @@ input::placeholder{color:#b7c4b5}
 .deal:nth-child(3){transform:rotate(7deg) translate(-6px,8px)}
 @media(hover:hover){
   .deal:nth-child(1):hover{transform:rotate(-7deg) translate(4px,-6px)}.deal:nth-child(2):hover{transform:translateY(-14px)}.deal:nth-child(3):hover{transform:rotate(7deg) translate(-4px,-6px)}
-  .main:hover{background:#fff}.plain:hover,.round:hover{background:#24604f}.plain.red:hover{background:#98301f}
+  .main:hover{background:#fff}.seat:not(:disabled,.free):hover{transform:translateY(-4px)}.seat.free button:hover,.plain:hover,.round:hover{background:#24604f}.plain.red:hover{background:#98301f}
 }
+.duo{display:flex;width:100%;height:100%;align-items:center;justify-content:center}.deal .duo svg{width:66%;height:66%;flex:none;margin:0 -9%}.deal .duo svg:first-child{translate:0 -14%}.deal .duo svg:last-child{translate:0 14%}
 .busy .fan{opacity:.6;pointer-events:none}
 .bigcode{font:400 54px/1 "Rozha One",serif;letter-spacing:.12em;margin-right:-.12em}
 .home.wait{justify-content:flex-start;gap:24px}
@@ -77,40 +80,54 @@ input::placeholder{color:#b7c4b5}
 /* tools, chat */
 #tools{display:flex;gap:8px;align-items:center}
 #tools .code{height:44px;padding:0 14px;border-radius:22px;background:var(--lac);display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.08em}
-#side{background:var(--lac);border-radius:18px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#side{background:var(--lac);border-radius:18px;box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f59;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #talk{padding:16px 16px 10px;position:relative}
 #talk .x{position:absolute;top:5px;right:8px;background:none}
 #log{flex:1;min-height:0;overflow-y:auto;list-style:none;padding:4px 16px 8px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}
 #log li:first-child{margin-top:auto}
 #log b{margin-right:8px;font-weight:700}#log span{overflow-wrap:anywhere}
-#say{display:flex;gap:8px;padding:12px}
+#say{display:flex;gap:8px;padding:16px}
 #say .round{width:48px;height:48px;background:var(--lac2)}
 
-/* room */
-.lobby{display:grid;grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:auto minmax(0,1fr);gap:16px 20px;max-width:1180px;margin:auto}
+/* room: each team is a lacquer tray on the table, and each player is a card */
+.lobby{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr);gap:12px 20px;max-width:1220px;margin:auto}
 .lobby #tools{grid-column:1/-1}
-#room{background:var(--lac);border-radius:18px;padding:24px;display:flex;flex-direction:column;gap:22px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff40 transparent;align-self:start;max-height:100%}
-.lobby #side{align-self:stretch;max-height:640px}
-.tables{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:12px}
-.tables .team{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0}
-.tables .token{width:clamp(56px,9vw,92px);height:auto;aspect-ratio:1;filter:drop-shadow(0 5px 6px #0006)}
-.tables h2 small{font-weight:500;font-size:15px;margin-left:8px;color:var(--soft)}
-.seat{width:100%;height:52px;border-radius:var(--r);background:var(--lac2);display:flex;align-items:center;gap:10px;padding:0 14px;font-weight:600;min-width:0;text-align:left}
-.seat span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-.seat small{color:var(--soft)}
-.seat.me{background:var(--ivory);color:var(--ink)}
-.seat.free{background:none;box-shadow:inset 0 0 0 1.5px #ffffff3d;padding:0 4px 0 0;gap:4px}
-.seat.free .sit{flex:1;height:100%;min-width:0;font-weight:600;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seat.free .round{background:none}
+.gap{flex:1}
+#room{display:flex;flex-direction:column;align-items:center;gap:22px;overflow-y:auto;scrollbar-width:none;min-height:0;padding:2px 2px 8px}
+#room>*{flex:none}
+.lobby #side{align-self:start;height:min(100%,660px)}
+.codebig{display:flex;align-items:center;gap:20px;border-radius:var(--r);padding:0 6px}
+.codebig b{font:400 clamp(56px,9vmin,84px)/1 "Rozha One",serif;letter-spacing:.08em;text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080}
+.codebig span{height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--lac);display:flex;align-items:center;gap:8px;font-weight:700}
+.tables{width:100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px;margin-top:34px}
+.tables .team{position:relative;min-width:0;border-radius:18px;padding:52px 20px 22px;display:flex;flex-direction:column;align-items:center;gap:14px;background:var(--lac);box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f,0 3px 0 #0a211b,0 14px 26px #0007}
+.tables .token{position:absolute;top:-38px;width:80px;height:80px;filter:drop-shadow(0 4px 0 #0005) drop-shadow(0 8px 8px #0006)}
+.tables h2{font:400 26px/1 "Rozha One",serif;display:flex;align-items:baseline;gap:8px}
+.tables h2 small{font:500 15px/1 "Anek Latin Variable";color:var(--soft)}
+.cards{display:flex;justify-content:center;gap:12px;width:100%}
+.seat{position:relative;flex:0 1 158px;min-width:0;height:196px;border-radius:var(--r);background:var(--ivory);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:12px 8px;font-weight:700;box-shadow:0 6px 14px #0007;transition:transform .16s cubic-bezier(.2,.9,.3,1.2)}
+.seat>span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:19px;line-height:1.2}
+.seat small{font-weight:500;margin-top:-10px}
+.seat em{position:absolute;top:9px;left:9px;color:#9a6a12}
+.face{display:grid;place-items:center;width:88px;aspect-ratio:1;flex:none;max-width:100%;font-style:normal}
+.face svg{width:100%;height:100%;display:block}
+.face.letter{border-radius:50%;background:var(--t);color:var(--ivory);font:400 46px/1 "Rozha One",serif;box-shadow:inset 0 0 0 4px var(--t),inset 0 0 0 5.5px #ffffff80}
+.seat.me{box-shadow:0 0 0 3px var(--gold),0 6px 14px #0007}
+.seat.free{background:var(--deep);color:var(--ivory);box-shadow:none;border:2px dashed #c9d4c466;padding:6px;gap:6px}
+.seat.free button{width:100%;flex:1;border-radius:8px;font-weight:700;font-size:18px}
+.seat.free .addbot{flex:none;height:48px;background:var(--lac2)}
 .away{opacity:.6}
-.opts{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}
+.bar{box-shadow:inset 0 0 0 6px var(--lac),inset 0 0 0 7.5px #c9973f59;display:flex;flex-wrap:wrap;justify-content:center;gap:14px 34px;background:var(--lac);border-radius:18px;padding:20px 26px}
+.go{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.go .main{min-width:240px}.go .main,.go .plain{min-height:58px;font-size:20px}
+.sheet.rules{width:min(460px,calc(100vw - 24px))}
+#rules{display:flex;flex-direction:column;gap:12px}
 .opt{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
 .opt>span{color:var(--soft)}
 .seg{display:flex;background:var(--deep);border-radius:var(--r);padding:3px;flex:none}
 .seg button{min-width:44px;height:44px;padding:0 11px;border-radius:9px;font-weight:600}
 .seg [aria-pressed=true]{background:var(--ivory);color:var(--ink)}
 .seg button:disabled{color:#c9d4c480}.seg [aria-pressed=true]:disabled{color:var(--ink)}
-#room>.main{align-self:center;min-width:260px;min-height:56px;font-size:20px}
 .wait{text-align:center}.watch{color:var(--soft)}.link{text-decoration:underline;min-height:44px;padding:0 4px;color:var(--ivory)}
 
 /* game */
@@ -121,10 +138,12 @@ input::placeholder{color:#b7c4b5}
 .game #side{grid-area:side}
 #teams .team{background:var(--lac);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .score{display:flex;align-items:center;gap:6px;padding:0 2px}
-.score .token{width:34px;height:34px;margin-right:4px}
-.score .leaf{width:24px;height:24px;color:#ffffff2e}.score .got{color:var(--i);animation:pop .5s .9s backwards}
+.score b{flex:1;font-weight:700}
+.score i{width:24px;height:24px;border-radius:50%;border:2px dashed #ffffff40}
+.score .got{width:26px;height:26px;display:block;animation:pop .5s .9s backwards}
 @keyframes pop{from{transform:scale(0) rotate(-90deg)}}
 .mate{position:relative;overflow:hidden;height:50px;border-radius:var(--r);background:var(--lac2);display:flex;align-items:center;gap:9px;padding:0 10px;font-weight:600;min-width:0;text-align:left}
+.mate .face{width:34px}.mate .face.letter{font-size:19px;background:var(--t);box-shadow:none}
 .mate span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mate img{height:42px;width:30px;border-radius:4px;box-shadow:0 0 0 1px #0003;flex:none;margin-right:-4px}
 .mate.now{background:var(--ivory);color:var(--ink)}
@@ -153,7 +172,8 @@ input::placeholder{color:#b7c4b5}
 @media(min-width:1000px) and (max-width:1280px){.game{grid-template-columns:232px minmax(0,1fr) 232px;gap:12px 14px}#tools{gap:4px}#tools .code{padding:0 10px;gap:6px}}
 @media(max-width:999.98px){
   :root{--gap:8px}
-  .lobby{grid-template-columns:minmax(0,1fr);max-width:720px}
+  .lobby{grid-template-columns:minmax(0,1fr);max-width:760px}
+  .two .cards{gap:8px}
   #side{display:none!important}
   .chatting #side{display:flex!important;position:fixed;z-index:6;inset:auto 0 0 0;height:min(70dvh,560px);max-height:none!important;border-radius:18px 18px 0 0;box-shadow:0 -12px 40px #000a;padding-bottom:env(safe-area-inset-bottom)}
   #talk{padding-right:62px}
@@ -161,22 +181,35 @@ input::placeholder{color:#b7c4b5}
   #tools{justify-content:space-between}
   #teams{flex-direction:row;align-self:auto;gap:8px}
   #teams .team{flex:1;padding:6px;gap:5px;border-radius:14px}
-  .score .token{width:22px;height:22px;margin-right:0}.score .leaf{width:18px;height:18px}
+  .score i{width:18px;height:18px}.score .got{width:20px;height:20px}.score b{font-size:15px;line-height:22px}
   .mate{height:44px;padding:0 6px;gap:5px;font-size:15px}
-  .mate .ic{width:17px;height:17px}.mate img{height:36px;width:26px;margin-right:-2px}
+  .mate .face{width:26px}.mate .face.letter{font-size:15px}.mate img{height:36px;width:26px;margin-right:-2px}
   #hand{--c:clamp(64px,18vw,92px)}
   #note{font-size:17px;min-height:22px;line-height:22px}
 }
+@media(min-width:1000px) and (min-height:820px){
+  #room{gap:28px;padding-top:10px}.lobby #side{height:min(100%,772px)}
+  .cards{gap:14px}.seat{height:244px;flex-basis:182px;gap:16px}.face{width:108px}.face.letter{font-size:56px}.seat>span{font-size:21px}
+  .mate .face{width:34px}.mate .face.letter{font-size:19px}
+}
 @media(max-width:620px){
   #app{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
-  #room{padding:16px 14px;gap:18px}
-  .opts{grid-template-columns:1fr;gap:10px}
-  .tables{gap:8px}
-  .tables .seat{padding:0 8px;gap:6px;font-size:16px}.tables .seat.free{padding:0}
-  .tables .seat>.ic{width:18px;height:18px}
-  .seat.free .round{width:44px}.seat.free .sit{font-size:15px}
+  h1 span{display:block}h1{font-size:clamp(52px,17vw,72px)}
+  #room{gap:16px}
+  .tables{gap:8px;margin-top:26px}
+  .tables .team{padding:38px 12px 14px;gap:10px;border-radius:14px;box-shadow:inset 0 0 0 3px var(--lac),inset 0 0 0 4.5px #c9973f,0 3px 0 #0a211b,0 10px 20px #0007}
+  .tables .token{width:60px;height:60px;top:-28px}
+  .tables h2{font-size:20px;flex-wrap:wrap;justify-content:center;gap:2px 6px}
+  .cards{flex-direction:column;gap:8px}
+  .seat{flex:none;width:100%;height:132px;gap:6px;padding:8px 4px}.two .seat{height:112px}
+  .seat>span{font-size:16px}.face{width:64px}.face.letter{font-size:34px}.two .seat .face{width:52px}.two .seat .face.letter{font-size:28px}
+  .seat em{top:5px;left:5px}.seat em .ic{width:18px;height:18px}
+  .seat.free{padding:4px;gap:4px}.seat.free button{font-size:16px}.seat.free .addbot{height:44px}
+  .bar{width:100%;flex-direction:column;gap:10px;padding:18px}
+  .go{width:100%;flex-wrap:nowrap;gap:10px}.go .main{flex:1;min-width:0;padding:0 10px}.go .plain{padding:0 16px;font-size:17px}
+  .codebig b{font-size:52px}
   .sheet{width:calc(100vw - 24px)}
-  .mate>.ic{display:none}.mate{padding:0 8px}
+  .mate{padding:0 5px;gap:4px;font-size:14px}.mate .face{width:22px}
 }
 /* a phone on its side */
 @media(max-height:560px) and (min-width:600px) and (max-width:999.98px){

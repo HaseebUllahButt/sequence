@@ -1,13 +1,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BOARD_H, BOARD_W, CELL_H, CELL_W, MARGIN, TEAMS, drawBoard, traceLeaf } from './art.ts'
+import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, drawBoard, traceLeaf, traceVeins } from './art.ts'
 import type { Line } from './rules.ts'
+import { FOV, fit, type Rect } from './camera.ts'
 import woodUrl from './wood.webp'
 
-export interface Rect { x: number; y: number; w: number; h: number }
 interface Chip { team: number; cell: number; y: number; dx: number; dz: number; spin: number; flip: number; tilt: number; size: number; gold: boolean }
 interface Tween { t: number; time: number; step: (k: number) => void; end?: () => void }
-interface Falling { x: number; y: number; z: number; v: number; p: number; s: number; r: number; team: number }
 
 const CHIP_R = 0.315, TOP = 0.001
 const cellX = (c: number) => ((c % 10) - 4.5) * CELL_W, cellZ = (c: number) => (Math.floor(c / 10) - 4.5) * CELL_H
@@ -19,14 +18,11 @@ export class Scene {
   onLand: (kind: 'place' | 'line' | 'wind') => void = () => {}
   private r: THREE.WebGLRenderer
   private scene = new THREE.Scene()
-  private cam = new THREE.PerspectiveCamera(26, 1, 0.5, 80)
+  private cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 80)
   private chips: (Chip | null)[] = new Array(100).fill(null)
   private flying = new Set<Chip>()
   private meshes: THREE.InstancedMesh[]
   private rims: THREE.InstancedMesh
-  private leaves: THREE.InstancedMesh
-  private falling: Falling[] = []
-  private leafMode: 'none' | 'drift' | 'burst' = 'none'
   private boardMat: THREE.MeshLambertMaterial
   private veil: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
   private veilTex: THREE.DataTexture
@@ -42,6 +38,7 @@ export class Scene {
   private sun: THREE.DirectionalLight
   private grade = 0 // 0 is the best picture; it rises on a slow device
   private slow = 0
+  private rest = 0
   private dirtyChips = true
   private set = new THREE.Group()
 
@@ -123,20 +120,30 @@ export class Scene {
     const profile = [[0, 0], [0.27, 0], [0.305, 0.02], [CHIP_R, 0.045], [CHIP_R, 0.085], [0.302, 0.108], [0.272, 0.115], [0.262, 0.1], [0, 0.1]].map(([x, y]) => new THREE.Vector2(x, y))
     const smooth = new THREE.LatheGeometry(profile, 44).toNonIndexed()
     const leafShape = new THREE.Shape()
-    traceLeaf(leafShape, 0, 0, 0.225, 1)
-    const leaf = new THREE.ExtrudeGeometry(leafShape, { depth: 0.014, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 3 })
+    traceLeaf(leafShape, 0, 0, 0.232, 1)
+    const leaf = new THREE.ExtrudeGeometry(leafShape, { depth: 0.014, bevelSize: 0.008, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 4 })
     leaf.rotateX(-Math.PI / 2)
     leaf.translate(0, 0.1, 0)
-    const chipMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#5a5a5a', shininess: 55 })
-    this.meshes = TEAMS.map((t) => {
+    const cuts = new THREE.ShapePath()
+    traceVeins(cuts, 0, 0, 0.232, 1)
+    const veins = new THREE.ShapeGeometry(cuts.toShapes()).toNonIndexed()
+    veins.rotateX(-Math.PI / 2)
+    veins.translate(0, 0.1275, 0)
+    const chipMat = new THREE.MeshPhongMaterial({ vertexColors: true, specular: '#363636', shininess: 55 })
+    const all = [...TEAMS, { chip: '#f1e4c6', light: '#17503f' }].map((t) => {
       const paint = (g: THREE.BufferGeometry, hex: string) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); const q = g.clone(); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q }
-      const m = new THREE.InstancedMesh(mergeGeometries([paint(smooth, t.chip), paint(leaf, t.light)])!, chipMat, 110)
+      const m = new THREE.InstancedMesh(mergeGeometries([paint(smooth, t.chip), paint(leaf, t.light), paint(veins, t.chip)])!, chipMat, 110)
       m.count = 0
       m.castShadow = m.receiveShadow = true
       m.frustumCulled = false
       this.set.add(m)
       return m
     })
+    // The four free corners hold ivory tokens that belong to everyone.
+    const corners = all.pop()!
+    this.meshes = all
+    ;[0, 9, 90, 99].forEach((c, i) => corners.setMatrixAt(i, new THREE.Matrix4().makeScale(1.13, 1, 1.13).setPosition(cellX(c), 0, cellZ(c))))
+    corners.count = 4
     const rim = new THREE.TorusGeometry(CHIP_R + 0.006, 0.026, 8, 44)
     rim.rotateX(Math.PI / 2)
     this.rims = new THREE.InstancedMesh(rim, new THREE.MeshPhongMaterial({ color: '#fffaf0', specular: '#5a5a5a', shininess: 55, emissive: '#4a4436' }), 100)
@@ -149,16 +156,6 @@ export class Scene {
     this.lastRing.position.y = 0.008
     this.lastRing.visible = false
     this.set.add(this.lastRing)
-
-    const flat = new THREE.Shape()
-    traceLeaf(flat, 0, 0, 0.3, 1)
-    const fg = new THREE.ShapeGeometry(flat, 3), fp = fg.attributes.position
-    for (let i = 0; i < fp.count; i++) fp.setZ(i, (fp.getX(i) ** 2 + fp.getY(i) ** 2) * 0.7)
-    fg.computeVertexNormals()
-    this.leaves = new THREE.InstancedMesh(fg, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 130)
-    this.leaves.count = 0
-    this.leaves.frustumCulled = false
-    s.add(this.leaves)
 
     addEventListener('resize', () => this.invalidate())
     document.addEventListener('visibilitychange', () => { this.then = 0; this.invalidate() })
@@ -183,6 +180,7 @@ export class Scene {
     }
     const real = this.then ? (now - this.then) / 1000 : 0, dt = real ? Math.min(real, 0.05) : 0.016
     if (real) this.pace(real)
+    this.sharpen(false)
     this.then = now
     const w = innerWidth, h = innerHeight, size = this.r.getSize(new THREE.Vector2())
     if (size.x !== w || size.y !== h) this.r.setSize(w, h, false)
@@ -204,11 +202,19 @@ export class Scene {
       }
     }
     if (this.dirtyChips) this.writeChips()
-    if (this.falling.length) this.moveLeaves(dt)
-    this.fit(w, h)
+    this.place(w, h)
     this.r.render(this.scene, this.cam)
-    if (this.tweens.size || this.aim || (this.falling.length && !document.hidden)) this.invalidate()
-    else this.then = 0
+    if (this.tweens.size || this.aim) this.invalidate()
+    else { this.then = 0; if (this.grade) this.rest = window.setTimeout(() => this.sharpen(true), 120) }
+  }
+
+  /** A slow device moves with a smaller picture, then shows a sharp one when nothing moves. */
+  private sharpen(still: boolean) {
+    clearTimeout(this.rest)
+    const best = Math.min(devicePixelRatio, 2), want = still ? (this.grade < 4 ? best : Math.min(best, 1)) : [best, Math.min(best, 1.5), Math.min(best, 1.25), 1, 0.7][this.grade]
+    if (this.r.getPixelRatio() === want) return
+    this.r.setPixelRatio(want)
+    if (still) { this.place(innerWidth, innerHeight); this.r.render(this.scene, this.cam) }
   }
 
   /** Lowers the picture quality step by step until the motion is smooth. */
@@ -217,35 +223,20 @@ export class Scene {
     if (this.slow < 0.7 || this.grade >= 4) return
     this.slow = 0
     this.grade++
-    const r = this.r, best = Math.min(devicePixelRatio, 2)
-    r.setPixelRatio([best, Math.min(best, 1.5), Math.min(best, 1.25), 1, 0.7][this.grade])
     if (this.grade === 2) { this.sun.shadow.mapSize.set(1024, 1024); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null }
     if (this.grade === 4) this.sun.castShadow = false
-    r.shadowMap.needsUpdate = true
+    this.r.shadowMap.needsUpdate = true
   }
 
   /** Places the camera so that the board fills the stage rectangle. */
-  private fit(w: number, h: number) {
-    const { stage: s, cam } = this, v = new THREE.Vector3()
+  private place(w: number, h: number) {
+    const { stage: s, cam } = this, { d, shift } = fit(s, this.tilt)
     cam.aspect = s.w / s.h
-    const dir = new THREE.Vector3(0, Math.cos(this.tilt), Math.sin(this.tilt))
-    let d = 26, sy = 0
-    for (let i = 0; i < 6; i++) {
-      cam.clearViewOffset()
-      cam.position.copy(dir).multiplyScalar(d)
-      cam.up.set(0, 0, -1)
-      cam.lookAt(0, 0, 0)
-      cam.updateMatrixWorld()
-      cam.updateProjectionMatrix()
-      let mx = 0, lo = 9, hi = -9
-      for (const x of [-1, 1]) for (const z of [-1, 1]) {
-        v.set(x * (BOARD_W / 2 + 0.1), 0, z * (BOARD_H / 2 + 0.1)).project(cam)
-        mx = Math.max(mx, Math.abs(v.x)); lo = Math.min(lo, v.y); hi = Math.max(hi, v.y)
-      }
-      sy = (lo + hi) / 2
-      d *= Math.max(mx, (hi - lo) / 2)
-    }
-    cam.setViewOffset(s.w, s.h, -s.x, -s.y - (sy * s.h) / 2, w, h)
+    cam.position.set(0, Math.cos(this.tilt) * d, Math.sin(this.tilt) * d)
+    cam.up.set(0, 0, -1)
+    cam.lookAt(0, 0, 0)
+    cam.updateMatrixWorld()
+    cam.setViewOffset(s.w, s.h, -s.x, -s.y - (shift * s.h) / 2, w, h)
   }
 
   private writeChips() {
@@ -385,37 +376,12 @@ export class Scene {
     }, () => { this.flying.delete(c); this.dirtyChips = true })
   }
 
-  // ---- falling leaves
-
-  leavesFall(mode: 'none' | 'drift' | 'burst', team = -1) {
-    if (mode === this.leafMode && mode !== 'burst') return
-    this.leafMode = mode
-    this.falling = []
-    const count = calm || mode === 'none' ? 0 : mode === 'drift' ? 16 : innerWidth < 700 ? 70 : 120
-    const colors = team >= 0 ? [TEAMS[team].chip, TEAMS[team].light, '#e0a93b'] : ['#b5402a', '#d68f2b', '#8f2f20', '#c96a2c']
-    for (let i = 0; i < count; i++) {
-      this.falling.push({ x: (Math.random() - 0.5) * 15, y: mode === 'drift' ? Math.random() * 8 : 6 + Math.random() * 12, z: (Math.random() - 0.5) * 13, v: mode === 'drift' ? 0.45 + Math.random() * 0.4 : 1.7 + Math.random() * 1.4, p: Math.random() * 9, s: 0.7 + Math.random() * 0.9, r: Math.random() * 6, team })
-      this.leaves.setColorAt(i, new THREE.Color(colors[i % colors.length]))
-    }
-    this.leaves.count = count
-    if (this.leaves.instanceColor) this.leaves.instanceColor.needsUpdate = true
-    this.invalidate()
-  }
-
-  private moveLeaves(dt: number) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3()
-    let up = 0
-    this.falling.forEach((f, i) => {
-      f.y -= f.v * dt
-      f.p += dt
-      if (f.y < -0.1 && this.leafMode === 'drift') { f.y = 7 + Math.random() * 2; f.x = (Math.random() - 0.5) * 15 }
-      if (f.y > -0.1) up++
-      e.set(-1.2 + Math.sin(f.p * 1.7) * 0.8, f.r + f.p * 0.6, Math.cos(f.p * 1.3) * 0.7)
-      m.compose(p.set(f.x + Math.sin(f.p * 1.4) * 0.7, f.y, f.z), q.setFromEuler(e), s.setScalar(f.y > -0.1 ? f.s : 0))
-      this.leaves.setMatrixAt(i, m)
+  /** The winning tokens jump in a wave, twice. */
+  cheer(cells: number[]) {
+    for (const round of [0, 1]) cells.forEach((cell, i) => {
+      const c = this.chips[cell]
+      if (c) this.run(0.55, round * 1.1 + i * 0.09, (k) => { c.y = Math.sin(k * Math.PI) * 1.3; c.flip = k === 1 ? 0 : k * k * (3 - 2 * k) * Math.PI * 2 }, () => { if (i === 0) this.onLand('place') })
     })
-    this.leaves.instanceMatrix.needsUpdate = true
-    if (!up) { this.falling = []; this.leaves.count = 0; this.leafMode = 'none' }
   }
 
   /** Screen position of a cell, for tests and labels. */
@@ -424,4 +390,3 @@ export class Scene {
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight }
   }
 }
-export { MARGIN }

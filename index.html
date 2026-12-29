@@ -3,15 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
-<title>Chinar</title>
+<title>Khach Sequence</title>
 <meta name="description" content="Play five in a row with cards. Play friends or bots, up to 3 teams.">
 <meta name="theme-color" content="#2a180e">
-<meta property="og:title" content="Chinar">
+<meta property="og:title" content="Khach Sequence">
 <meta property="og:description" content="Play five in a row with cards. Play friends or bots, up to 3 teams.">
 <link rel="icon" href="/leaf.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="/src/board.webp" fetchpriority="high">
 <style>html{background:#2a180e}</style>
 </head>
 <body>
+<img id="poster" src="/src/board.webp" alt="" width="1024" height="1285">
 <canvas id="table" aria-hidden="true"></canvas>
 <div id="app"></div>
 <div id="live" class="hush" aria-live="polite"></div>
