@@ -147,7 +147,7 @@ function route() {
   if (!code) { home(); showcase() } else if (myName) enter(code, false)
   else { invite(code); showcase() }
 }
-function reset() { net = null; view = null; chat = []; unread = 0; chatOpen = false; picked = -1; shownGame = -1; waiting = false; document.querySelectorAll('dialog').forEach((d) => d.close()) }
+function reset() { queue.length = 0; net = null; view = null; chat = []; unread = 0; chatOpen = false; picked = -1; shownGame = -1; waiting = false; document.querySelectorAll('dialog').forEach((d) => d.close()) }
 function goHome() { history.pushState(null, '', '/'); reset(); home(); showcase() }
 addEventListener('popstate', route)
 
@@ -158,7 +158,8 @@ function enter(code: string, bots: boolean) {
   net = new Net(code, () => myName, {
     link: (up) => { linkUp = up; document.body.classList.toggle('offline', !up); if (!up) waiting = false },
     end: (why) => { toast(why); goHome() },
-    message: (m) => {
+    message: (m) => afterTap(() => {
+      if (!net) return
       if (m.t === 'room') {
         const first = !view
         take(m)
@@ -169,9 +170,19 @@ function enter(code: string, bots: boolean) {
         if (m.fresh && m.lines[0].pid !== view?.you) { sound('chat'); if (!chatShown()) { unread++; bubble(m.lines[0]) } }
         paintChat()
       }
-    },
+    }),
   })
 }
+
+// A new picture that arrives in the middle of a tap would replace the button under the finger, and the tap would be lost.
+// So it waits until the tap is over, for half a second at most.
+let tapping = 0
+const queue: (() => void)[] = []
+function afterTap(go: () => void) { if (tapping) queue.push(go); else go() }
+function tapEnds(ms: number) { clearTimeout(tapping); tapping = window.setTimeout(() => { tapping = 0; for (const go of queue.splice(0)) go() }, ms) }
+addEventListener('pointerdown', () => tapEnds(500), true)
+addEventListener('pointerup', () => { if (tapping) tapEnds(40) }, true)
+addEventListener('pointercancel', () => { if (tapping) tapEnds(0) }, true)
 
 // ---------- a new picture of the room arrives
 
