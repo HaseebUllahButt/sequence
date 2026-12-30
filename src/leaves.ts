@@ -1,48 +1,40 @@
 import { leafPath } from './art.ts'
 
 const AUTUMN = ['#c8451f', '#e07a1f', '#eab03a', '#a5301c', '#d65f22', '#f0c860']
-interface Leaf { x: number; y: number; r: number; fall: number; sway: number; pace: number; at: number; turn: number; spin: number; roll: number; rolling: number; tone: string }
+const SIZE = 72, STEP = 0.14 // the picture size in pixels, and the seconds between two points of a path
+const pictures = AUTUMN.map((tone) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${SIZE}" height="${SIZE}"><path fill="${tone}" d="${leafPath(100)}"/></svg>`)}`)
+// The pictures are unpacked early, so the first leaves do not wait for them.
+const ready = pictures.map((src) => { const i = new Image(SIZE, SIZE); i.src = src; void i.decode().catch(() => {}); return i })
 
-/** Chinar leaves fall over the whole screen. Each one starts above the top edge and leaves past the bottom edge. */
+/**
+ * Chinar leaves fall over the whole screen. Each one starts above the top edge and leaves past the bottom edge.
+ * The whole path of a leaf is known at the start, so the graphics chip moves it alone and the page does no work.
+ */
 export function leafFall() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.getElementById('leaves')) return
-  const c = document.createElement('canvas'), g = c.getContext('2d')!, shape = new Path2D(leafPath(100))
-  c.id = 'leaves'
-  c.setAttribute('aria-hidden', 'true')
-  document.body.append(c)
-  let w = 0, h = 0
-  const size = () => { const k = Math.min(devicePixelRatio, 2); w = innerWidth; h = innerHeight; c.width = w * k; c.height = h * k; g.setTransform(k, 0, 0, k, 0, 0) }
-  size()
-  addEventListener('resize', size)
-  const any = (a: number, b: number) => a + Math.random() * (b - a), small = Math.min(w, h) < 600, n = small ? 38 : 80
-  // The leaves wait at different heights above the screen, so they come one after another.
-  let leaves: Leaf[] = Array.from({ length: n }, (_, i) => {
-    const r = small ? any(13, 25) : any(17, 36), fall = h * any(0.2, 0.26) + r * 2.4
-    return { x: ((i * 0.618) % 1) * w, y: -r - any(0, 3.2) * fall, r, fall, sway: any(18, 54), pace: any(1.1, 2), at: any(0, 6.3), turn: any(0, 6.3), spin: any(-0.9, 0.9), roll: any(0, 6.3), rolling: any(1.2, 2.6), tone: AUTUMN[i % AUTUMN.length] }
-  })
-  let then = 0
-  const step = (now: number) => {
-    const dt = then ? Math.min((now - then) / 1000, 0.05) : 0
-    then = now
-    g.clearRect(0, 0, w, h)
-    for (const l of leaves) {
-      l.at += l.pace * dt; l.turn += l.spin * dt; l.roll += l.rolling * dt
-      l.y += l.fall * (1 + 0.28 * Math.sin(l.at * 2)) * dt
-      if (l.y < -l.r) continue
-      const flat = Math.cos(l.roll), k = l.r / 50
-      g.save()
-      g.translate(l.x + Math.sin(l.at) * l.sway, l.y)
-      g.rotate(l.turn + Math.cos(l.at) * 0.35)
-      g.scale(k, k * (Math.abs(flat) < 0.12 ? 0.12 : flat))
-      g.translate(-50, -50)
-      g.fillStyle = l.tone
-      g.fill(shape)
-      if (flat < 0) { g.fillStyle = '#3a140826'; g.fill(shape) } // the back of a leaf is darker
-      g.restore()
+  const w = innerWidth, h = innerHeight, small = Math.min(w, h) < 600, n = small ? 34 : 64
+  const any = (a: number, b: number) => a + Math.random() * (b - a)
+  const box = document.createElement('div')
+  box.id = 'leaves'
+  box.setAttribute('aria-hidden', 'true')
+  document.body.append(box)
+  let gone = 0
+  const drop = (i: number) => {
+    const r = small ? any(13, 25) : any(17, 36), x = ((i * 0.618) % 1) * w, speed = h * any(0.2, 0.26) + r * 2.4
+    const sway = any(18, 54), pace = any(1.1, 2), at = any(0, 6.3), turn = any(0, 6.3), spin = any(-0.9, 0.9), roll = any(0, 6.3), rolling = any(1.2, 2.6)
+    const wave = (t: number) => (0.14 / pace) * (Math.cos(2 * at) - Math.cos(2 * (at + pace * t)))
+    const time = (h + r * 4) / speed + 0.3, steps = Math.ceil(time / STEP), path: Keyframe[] = []
+    for (let k = 0; k <= steps; k++) {
+      const t = (k / steps) * time, a = at + pace * t, size = (r * 2) / SIZE
+      // Parts of the screen, not pixels, so a leaf still reaches the bottom after the phone turns.
+      const px = ((x + Math.sin(a) * sway - SIZE / 2) / w) * 100, py = ((speed * (t + wave(t)) - r * 1.5 - SIZE / 2) / h) * 100
+      path.push({ transform: `translate3d(${px.toFixed(2)}vw,${py.toFixed(2)}vh,0) rotate(${(turn + spin * t + Math.cos(a) * 0.35).toFixed(3)}rad) scale(${size.toFixed(3)},${(size * Math.cos(roll + rolling * t)).toFixed(3)})` })
     }
-    leaves = leaves.filter((l) => l.y < h + l.r * 1.5)
-    if (leaves.length) requestAnimationFrame(step)
-    else { removeEventListener('resize', size); c.remove() }
+    const leaf = ready[i % ready.length].cloneNode() as HTMLImageElement
+    box.append(leaf)
+    leaf.animate(path, { duration: time * 1000, fill: 'both' }).onfinish = () => { leaf.remove(); if (++gone === n) box.remove() }
+    // The leaves come one after another, so there is never much to do at once.
+    if (i + 1 < n) setTimeout(drop, 3200 / n, i + 1)
   }
-  requestAnimationFrame(step)
+  drop(0)
 }

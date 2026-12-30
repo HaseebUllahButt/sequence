@@ -1,4 +1,4 @@
-import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, drawBoard, traceLeaf } from './art.ts'
+import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, boardParts, drawBoard, rest, traceLeaf } from './art.ts'
 import type { Line } from './rules.ts'
 import { FOV, fit, type Rect } from './camera.ts'
 import { circle, join, linear, loft, painted, plate, rounded, turned, type Outline, type Ring, type Solid } from './shape.ts'
@@ -13,6 +13,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** A phone needs smaller pictures, and they are ready sooner. */
 const SMALL = Math.min(innerWidth, innerHeight) < 600
+const FINE = SMALL ? 1280 : 2048 // how many pixels wide the sharp board is
 
 // ---- the light
 
@@ -224,9 +225,14 @@ export class Scene {
   }
 
   private picture(t: WebGLTexture, from: TexImageSource, repeat = false) {
-    const gl = this.gl, far = gl.getExtension('EXT_texture_filter_anisotropic')
+    const gl = this.gl
     gl.bindTexture(gl.TEXTURE_2D, t)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, from)
+    this.smooth(repeat)
+  }
+  /** Makes the picture that is bound now look clean from far away and at an angle. */
+  private smooth(repeat = false) {
+    const gl = this.gl, far = gl.getExtension('EXT_texture_filter_anisotropic')
     gl.generateMipmap(gl.TEXTURE_2D)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE)
@@ -236,13 +242,53 @@ export class Scene {
   /** Prints the board: first the ready picture, then a sharp drawing when the fonts and faces are here. */
   private print() {
     const key = this.layout.join()
-    if (this.state !== 'ready' || !key) return
+    if (this.state !== 'ready' || !key || this.printed === 'sharp ' + key) return
     const quick = key === this.firstLayout && !!this.quick
-    // The sharp drawing takes a moment, so it waits until the first picture is up and nothing moves.
-    const want = this.sharp && !(quick && (!this.told || this.tweens.size || this.aim)) ? 'sharp ' + key : quick ? 'quick ' + key : ''
-    if (!want || want === this.printed || this.printed === 'sharp ' + key) return
-    this.printed = want
-    this.picture(this.maps.board, want[0] === 's' ? drawBoard(this.layout, SMALL ? 1280 : 2048) : this.quick!)
+    if (quick && this.printed !== 'quick ' + key) { this.printed = 'quick ' + key; this.newBoard(this.quick!) }
+    if (!this.sharp) return
+    if (quick) { if (this.told) void this.sharpen(key) }
+    else { this.printed = 'sharp ' + key; this.newBoard(drawBoard(this.layout, FINE)) }
+  }
+  /** The sharp picture has a fixed size, so another picture needs its own place on the chip. */
+  private newBoard(from: TexImageSource) {
+    this.gl.deleteTexture(this.maps.board)
+    this.maps.board = this.gl.createTexture()!
+    this.picture(this.maps.board, from)
+  }
+  private sharpening = ''
+  /** Makes the sharp drawing in small steps, and only while nothing moves, so the game never stops for it. */
+  private async sharpen(key: string) {
+    if (this.sharpening === key) return
+    this.sharpening = key
+    const going = () => key === this.sharpening && key === this.layout.join() && this.state === 'ready'
+    const calmly = async () => { await rest(); while (going() && (this.tweens.size || this.aim)) await new Promise((go) => setTimeout(go, 100)); return going() }
+    const parts = boardParts(this.layout, FINE), gl = this.gl
+    let made: HTMLCanvasElement | null = null
+    while (!made && await calmly()) {
+      const till = performance.now() + 4
+      while (!made && performance.now() < till) { const p = parts.next(); if (p.done) made = p.value }
+    }
+    if (made && going()) {
+      // The picture goes to the graphics chip in thin strips.
+      const t = gl.createTexture()!, w = made.width, h = made.height, from = made.getContext('2d')!, strip = 96
+      gl.bindTexture(gl.TEXTURE_2D, t)
+      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.SRGB8_ALPHA8, w, h)
+      let y = 0
+      for (; y < h && await calmly(); y += strip) {
+        const n = Math.min(strip, h - y)
+        gl.bindTexture(gl.TEXTURE_2D, t)
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, from.getImageData(0, y, w, n).data)
+      }
+      if (y >= h && await calmly()) {
+        gl.bindTexture(gl.TEXTURE_2D, t)
+        this.smooth()
+        gl.deleteTexture(this.maps.board)
+        this.maps.board = t
+        this.printed = 'sharp ' + key
+        this.invalidate()
+      } else gl.deleteTexture(t)
+    }
+    if (this.sharpening === key) this.sharpening = ''
   }
 
   // ---- drawing
@@ -324,7 +370,8 @@ export class Scene {
     gl.uniform1f(this.uniform('shadows'), this.grade < 4 ? 1 : 0)
     gl.uniform1i(this.uniform('map'), 0); gl.uniform1i(this.uniform('dark'), 1)
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.dark); gl.activeTexture(gl.TEXTURE0)
-    for (const x of this.things()) {
+    // The front things go first, so the chip skips what they hide. The clear veil goes last.
+    for (const x of [...this.tokens, this.rims, this.ring, this.marks, ...this.set, this.table, this.veil]) {
       if (!x.count) continue
       const f = x.finish, t = f.tint ?? [1, 1, 1], s = f.shine ?? [0, 0, 0, 0], g = f.glow ?? [0, 0, 0]
       gl.bindTexture(gl.TEXTURE_2D, this.maps[f.map ?? 'white'])

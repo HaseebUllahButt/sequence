@@ -1,7 +1,7 @@
 import '@fontsource/lilita-one/latin-400.css'
 import '@fontsource-variable/rubik/wght.css'
 import './style.css'
-import { TEAMS, cardImage, fullName, setFaces } from './art.ts'
+import { TEAMS, cardImage, fullName, setFaces, warmCards } from './art.ts'
 import facesUrl from './faces.webp'
 import { DEFAULTS, autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
 import { newCode, type ChatLine, type Person, type RoomView } from './proto.ts'
@@ -37,14 +37,15 @@ const fonts = Promise.all([document.fonts.load('800 40px "Rubik Variable"', 'A10
 const faceArt = new Image()
 faceArt.fetchPriority = 'low' // the first picture of the board goes first
 faceArt.src = facesUrl
-const faces = faceArt.decode().then(() => {
-  setFaces(faceArt)
-  if (view?.game) { document.getElementById('hand')?.replaceChildren(); paint() }
+const faces = faceArt.decode().then(() => createImageBitmap(faceArt)).then((art) => {
+  setFaces(art)
+  if (view?.game) { document.getElementById('hand')?.replaceChildren(); document.getElementById('bank')?.removeAttribute('data-key'); paint() }
 }).catch(() => {})
 const failed = (e: unknown) => { console.error(e); toast('The 3D table could not start. Turn on graphics acceleration in this browser.') }
 const CLASSIC = makeLayout('classic')
 try {
   scene = new Scene(canvas, $('poster') as HTMLImageElement, CLASSIC.join(), Promise.all([fonts, faces]))
+  void Promise.all([fonts, faces]).then(warmCards)
   scene.onLand = (k) => sound(k)
   scene.onFail = failed
   scene.onReady = () => { canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
@@ -399,7 +400,8 @@ function paintGame() {
   if (g.last && g.last.seat !== v.seat) say(g.last.kind === 'swap' ? '' : `${v.seats[g.last.seat]?.name ?? 'Player'} played ${fullName(g.last.card)}`)
   const need = s.lines
   $('teams').classList.toggle('two', s.perTeam === 2)
-  fill($('teams'), ...Array.from({ length: s.teams }, (_, t) => {
+  const teams = $('teams')
+  const boxes = Array.from({ length: s.teams }, (_, t) => {
     const n = lineCount(g, t)
     return h('div', { class: 'team' + (v.phase === 'play' && teamOf(g.turn) === t ? ' now' : ''), style: `--t:var(--t${t});--i:var(--i${t})` },
       h('div', { class: 'score', role: 'img', 'aria-label': `${TEAMS[t].name}: ${n} of ${need} rows` }, h('b', {}, TEAMS[t].name), ...Array.from({ length: need }, (_, k) => k < n ? token(t, 'got') : h('i', {}))),
@@ -412,7 +414,16 @@ function paintGame() {
           card != null ? h('img', { src: cardImage(card), alt: `Last card: ${fullName(card)}`, width: 30, height: 42 }) : null,
           now && turnEnds ? h('i', { class: 'clock', style: `--s:${s.timer}s;--d:${Math.min(0, (turnEnds - performance.now()) / 1000 - s.timer)}s` }) : null)
       }))
-  }))
+  })
+  // A team box that did not change stays as it is.
+  if (teams.children.length !== boxes.length) fill(teams, ...boxes)
+  else boxes.forEach((e, t) => {
+    const was = teams.children[t]
+    if (was.isEqualNode(e)) return
+    const k = was.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : undefined
+    was.replaceWith(e)
+    if (k) e.querySelector<HTMLElement>(`[data-k="${k}"]`)?.focus({ preventScroll: true })
+  })
   paintHand()
 }
 
@@ -496,11 +507,14 @@ function paintPiles(card: number) {
   const bank = $('bank') as HTMLButtonElement, spent = $('spent') as HTMLButtonElement
   bank.disabled = !own
   bank.classList.toggle('call', shuffleNow || owe() > 0)
-  bank.setAttribute('aria-label', shuffleNow ? 'Shuffle the bank' : `Bank, ${g.deck} cards`)
-  bank.replaceChildren(h('i', { class: g.deck ? 'back' : 'gone' }, shuffleNow ? icon.shuffle() : null), h('span', {}, shuffleNow ? 'Shuffle' : 'Bank', h('b', {}, String(g.deck))))
   spent.disabled = !drop
   spent.classList.toggle('call', drop)
   spent.setAttribute('aria-label', `Dispense, ${g.used.n} cards${g.used.top >= 0 ? `, top card ${fullName(g.used.top)}` : ''}`)
+  bank.setAttribute('aria-label', shuffleNow ? 'Shuffle the bank' : `Bank, ${g.deck} cards`)
+  const key = `${g.deck} ${g.used.n} ${g.used.top} ${shuffleNow}`
+  if (bank.dataset.key === key) return
+  bank.dataset.key = key
+  bank.replaceChildren(h('i', { class: g.deck ? 'back' : 'gone' }, shuffleNow ? icon.shuffle() : null), h('span', {}, shuffleNow ? 'Shuffle' : 'Bank', h('b', {}, String(g.deck))))
   spent.replaceChildren(g.used.top >= 0 ? h('img', { src: cardImage(g.used.top), alt: '', class: g.used.top !== topCard ? 'drop' : undefined }) : h('i', { class: 'gone' }), h('span', {}, 'Dispense', h('b', {}, String(g.used.n))))
   topCard = g.used.top
 }

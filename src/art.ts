@@ -153,27 +153,51 @@ export function drawCard(g: Ctx, card: number, x: number, y: number, w: number, 
   g.restore()
 }
 
-const cache = new Map<number, string>()
+const cache = new Map<number, string>(), kept: HTMLImageElement[] = []
+function cardCanvas(card: number) {
+  const c = document.createElement('canvas'); c.width = 220; c.height = 308
+  drawCard(c.getContext('2d', { willReadFrequently: true })!, card, 0, 0, 220, 308, true)
+  return c
+}
 /** A card face as an image address, for the hand. */
 export function cardImage(card: number): string {
   let u = cache.get(card)
   if (!u) {
-    const c = document.createElement('canvas'); c.width = 220; c.height = 308
-    drawCard(c.getContext('2d')!, card, 0, 0, 220, 308, true)
-    u = c.toDataURL('image/png')
+    u = cardCanvas(card).toDataURL('image/png')
     if (faces) cache.set(card, u)
   }
   return u
 }
+/** Makes all card faces for the hand while the game rests, so a new card shows at once. The browser packs them beside the page. */
+export async function warmCards() {
+  for (let card = 0; card < 52; card++) {
+    if (cache.has(card)) continue
+    await rest()
+    const b = await new Promise<Blob | null>((ok) => cardCanvas(card).toBlob(ok))
+    if (!b || cache.has(card)) continue
+    const i = new Image()
+    i.src = URL.createObjectURL(b)
+    await i.decode().catch(() => {})
+    kept.push(i)
+    cache.set(card, i.src)
+  }
+}
+/** Waits for a moment when the browser has nothing to do. */
+export const rest = () => new Promise<void>((go) => ('requestIdleCallback' in window ? requestIdleCallback(() => go(), { timeout: 1500 }) : setTimeout(go, 24)))
 
 export const CELL_W = 0.78, CELL_H = 1, MARGIN = 0.42
 export const BOARD_W = CELL_W * 10 + MARGIN * 2, BOARD_H = CELL_H * 10 + MARGIN * 2
 
 /** The full board top: lacquer, gold flower border, 96 cards, 4 leaf corners. */
 export function drawBoard(layout: number[], width: number): HTMLCanvasElement {
+  const parts = boardParts(layout, width)
+  for (;;) { const p = parts.next(); if (p.done) return p.value }
+}
+/** The same drawing in about 60 small parts, so that the game can go on between them. */
+export function* boardParts(layout: number[], width: number): Generator<void, HTMLCanvasElement> {
   const u = width / BOARD_W, c = document.createElement('canvas')
   c.width = width; c.height = Math.round(BOARD_H * u)
-  const g = c.getContext('2d')!, W = c.width, H = c.height
+  const g = c.getContext('2d', { willReadFrequently: true })!, W = c.width, H = c.height
   g.fillStyle = LACQUER; g.fillRect(0, 0, W, H)
   const m = MARGIN * u
   g.strokeStyle = GOLD; g.lineWidth = u * 0.025
@@ -189,14 +213,15 @@ export function drawBoard(layout: number[], width: number): HTMLCanvasElement {
       g.restore()
     }
   }
-  vine(W - m, (t) => g.translate(m / 2 + t, m * 0.58)); vine(W - m, (t) => g.translate(m / 2 + t, H - m * 0.58))
+  vine(W - m, (t) => g.translate(m / 2 + t, m * 0.58)); yield; vine(W - m, (t) => g.translate(m / 2 + t, H - m * 0.58)); yield
   vine(H - m, (t) => { g.translate(m * 0.58, m / 2 + t); g.rotate(Math.PI / 2) }); vine(H - m, (t) => { g.translate(W - m * 0.58, m / 2 + t); g.rotate(Math.PI / 2) })
   const pad = u * 0.028
-  layout.forEach((card, i) => {
+  for (const [i, card] of layout.entries()) {
+    if (i % 2 === 0) yield
     const x = m + (i % 10) * CELL_W * u, y = m + Math.floor(i / 10) * CELL_H * u, w = CELL_W * u, h = CELL_H * u
     if (isCorner(i)) {
       drawToken(g, x + w / 2, y + h / 2, w * 0.45, '#f1e4c6', '#12382f')
     } else drawCard(g, card, x + pad, y + pad, w - pad * 2, h - pad * 2, false)
-  })
+  }
   return c
 }
