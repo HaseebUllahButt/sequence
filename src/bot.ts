@@ -1,4 +1,4 @@
-import { EMPTY, THROUGH, WINDOWS, findLines, isCorner, isDead, isJack, isWind, lineCount, lockedCells, targets, teamOf, type Game, type Level, type Settings } from './rules.ts'
+import { EMPTY, THROUGH, WINDOWS, canSwap, findLines, isCorner, isDead, isJack, isWind, lineCount, lockedCells, targets, teamOf, type Game, type Level, type Settings } from './rules.ts'
 
 export type Move = { kind: 'play'; card: number; cell: number } | { kind: 'swap'; card: number }
 
@@ -41,7 +41,8 @@ function gain(board: number[], locked: Map<number, number>, cell: number, team: 
 /** Picks a move from what this seat can see: the board and its own hand. */
 export function chooseMove(g: Game, s: Settings, seat: number, level: Level, rnd = Math.random, B: Brain = BRAINS[level]): Move | null {
   const team = teamOf(seat, s), hand = g.hands[seat], lockedSet = lockedCells(g)
-  if (!g.swapped) {
+  const swaps = canSwap(g, team)
+  if (swaps) {
     const dead = hand.find((c) => isDead(g, c))
     if (dead !== undefined && (level !== 'easy' || rnd() < 0.5)) return { kind: 'swap', card: dead }
   }
@@ -87,5 +88,5 @@ export function chooseMove(g: Game, s: Settings, seat: number, level: Level, rnd
   }
   if (best) return best
   const dead = hand.find((c) => isDead(g, c))
-  return dead !== undefined && !g.swapped ? { kind: 'swap', card: dead } : null
+  return dead !== undefined && swaps ? { kind: 'swap', card: dead } : null
 }

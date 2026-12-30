@@ -240,3 +240,36 @@ input::placeholder{color:#b7c4b5}
   .home{gap:4px}.home h1{font-size:48px}.deal{width:92px;gap:8px}.deal i{width:38px}.deal b{font-size:15px}.two .mate img{display:none}.dock{gap:12px}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.clock{animation-duration:var(--s)!important}}
+
+/* looking back at a finished game */
+#app.look{z-index:8}
+.look{grid-template:"tools stage" auto "foot stage" minmax(0,1fr)/360px minmax(0,1fr)!important}
+.look #tools{justify-content:flex-start!important;gap:12px}
+.look #foot{align-self:center;display:flex;flex-direction:column;align-items:stretch;gap:14px;border-radius:18px;padding:22px;box-shadow:0 16px 40px #0009}
+.look strong{font:400 32px/1 "Lilita One",sans-serif}
+.look p{min-height:104px}
+.look .go{position:static;margin:0;padding:0}
+#held{display:flex;gap:6px;height:78px}
+#held img{height:100%;aspect-ratio:.714;min-width:0;border-radius:5px;box-shadow:0 0 0 1px #0004}
+#held img.on{outline:4px solid var(--gold)}
+.look input[type=range]{width:100%;min-height:44px;padding:0;border:0;background:none;accent-color:var(--lac)}
+.games p{line-height:1.4}
+.games .in{max-height:inherit}
+.games .folk{overflow-y:auto;min-height:0;margin:0 -8px;padding:0 8px}
+.games .list{min-height:44px}
+.games .folk li{flex:none}
+.games .folk .plain{width:100%;min-height:64px;padding:8px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;justify-content:initial}
+.games .folk span{grid-area:2/1/auto/-1;white-space:normal;font-weight:500;font-size:15px;color:var(--soft)}
+.games .folk time{font-weight:500;font-size:15px;color:var(--soft)}
+@media(max-width:999.98px){
+  .look{grid-template:"tools" auto "stage" minmax(0,1fr) "foot" auto/minmax(0,1fr)!important}
+  .over #end{gap:10px}.over #end .main,.over #end .plain{padding:0 13px}.over #end strong{width:auto}
+  .look #foot{align-self:end;display:grid;justify-items:stretch;align-items:stretch;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;padding:8px 14px 12px}
+  .look #foot>*{grid-column:1/-1}.look #foot strong{grid-area:1/1;align-self:center}.look #foot input{grid-area:1/2}
+  .look strong{font-size:24px}.look p{min-height:60px;font-size:15px}
+  .look #held{height:50px;margin:2px 0 4px}.look .go .main,.look .go .plain{min-height:44px;font-size:16px}
+}
+@media(max-width:999.98px) and (max-height:520px){
+  .look{grid-template:"tools stage" auto "foot stage" minmax(0,1fr)/minmax(280px,42vw) minmax(0,1fr)!important}
+  .look #foot{align-self:center;gap:8px 16px}.look p{min-height:80px}
+}

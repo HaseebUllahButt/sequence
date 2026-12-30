@@ -1,7 +1,8 @@
 import { DurableObject } from 'cloudflare:workers'
 import { DEFAULTS, newGame, play, refill, reshuffle, swap, take, tooEarly, type Game, type Settings } from '../src/rules.ts'
 import { chooseMove } from '../src/bot.ts'
-import { FULL, GONE, KICKED, LEFT, OTHER_TAB, TAKEN, type ChatLine, type FromServer, type RoomView, type ToServer } from '../src/proto.ts'
+import { ownStep, type Kept } from './games.ts'
+import { FULL, GONE, KICKED, LEFT, OTHER_TAB, TAKEN, type ChatLine, type FromServer, type RoomView, type Step, type ToServer } from '../src/proto.ts'
 import type { Env } from './index.ts'
 
 type Seat = { kind: 'human'; pid: string } | { kind: 'bot'; name: string } | null
@@ -19,6 +20,9 @@ interface State {
   chat: ChatLine[]
   chatId: number
   game: Game | null
+  steps?: (Step & { by?: string })[] // every move of this game
+  began?: number
+  left?: { key: string; pid: string; seat: number }[] // players who left this game
   deadline: number | null // a person's turn ends here
   botAt: number | null // the next bot move
   touched: number
@@ -105,17 +109,19 @@ export class Room extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket, code: number) {
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code) } catch { /* already closed */ }
-    this.gone(ws)
+    await this.gone(ws)
   }
-  async webSocketError(ws: WebSocket) { this.gone(ws) }
+  async webSocketError(ws: WebSocket) { await this.gone(ws) }
 
-  private gone(ws: WebSocket) {
+  private async gone(ws: WebSocket) {
     const tag = this.tag(ws), s = this.s
     if (!tag || !s || !s.players[tag.pid]) return
     const other = this.ctx.getWebSockets().some((w) => w !== ws && w.readyState === WebSocket.OPEN && this.tag(w)?.pid === tag.pid)
     if (other) return
     s.players[tag.pid].awaySince = Date.now()
     this.commit()
+    // Everybody left in the middle of a game. It is stored now, and again if they come back and finish it.
+    if (s.phase === 'play' && !this.live().size) return this.record()
   }
 
   private join(ws: WebSocket, key: unknown, name: unknown) {
@@ -154,6 +160,7 @@ export class Room extends DurableObject<Env> {
   }
   private remove(pid: string) {
     const s = this.s!, seat = this.seatOf(pid)
+    if (seat >= 0 && s.phase === 'play') (s.left ??= []).push({ key: s.players[pid].key, pid, seat })
     if (seat >= 0) s.seats[seat] = s.phase === 'play' ? this.bot() : null
     delete s.players[pid]
     if (s.host === pid) this.passHost()
@@ -186,6 +193,7 @@ export class Room extends DurableObject<Env> {
         return null
       case 'leave':
         this.remove(pid)
+        if (s.phase === 'play' && s.seats.every((x) => x?.kind !== 'human')) void this.record()
         ws.serializeAttachment(null)
         ws.close(LEFT, 'You left the room')
         return null
@@ -194,13 +202,13 @@ export class Room extends DurableObject<Env> {
       case 'play':
       case 'swap': {
         if (s.phase !== 'play' || !s.game || seat < 0) return 'You are not in this game'
-        const g = s.game, was = g.turn
+        const g = s.game, was = g.turn, hand = [...g.hands[seat]], n = g.n
         const why = m.t === 'draw' ? take(g, s.settings, seat)
           : m.t === 'shuffle' ? reshuffle(g, s.settings, seat)
           : m.t === 'swap' ? swap(g, s.settings, seat, m.card)
           : m.early && was !== seat ? tooEarly(g, s.settings, seat, m.card)
           : play(g, s.settings, seat, m.card, m.cell)
-        if (!why) this.afterMove(was)
+        if (!why) { if (g.n !== n) this.keep(hand, pid); this.afterMove(was) }
         return why
       }
     }
@@ -223,6 +231,7 @@ export class Room extends DurableObject<Env> {
         s.locked = !!m.on
         return null
       case 'lobby':
+        if (s.phase === 'play') void this.record()
         s.phase = 'lobby'
         s.game = null
         return null
@@ -231,6 +240,9 @@ export class Room extends DurableObject<Env> {
       if (!lobby) return 'Finish this game first'
       s.seats.forEach((x, i) => { if (!x) s.seats[i] = this.bot() })
       s.game = newGame(s.settings)
+      s.steps = []
+      s.left = []
+      s.began = Date.now()
       s.phase = 'play'
       this.newTurn(1800)
       return null
@@ -279,10 +291,27 @@ export class Room extends DurableObject<Env> {
     return null
   }
 
+  /** Writes down the newest move, so that players can look back at the game. */
+  private keep(hand: number[], by?: string, room = false) {
+    const s = this.s!, l = s.game!.last!
+    s.steps?.push({ s: l.seat, c: l.card, p: l.cell, ...(by && { by, h: hand, ...(room && { x: 1 as const }) }) })
+  }
+  /** Puts the game with all its moves in the store of played games. */
+  private async record() {
+    const s = this.s!, g = s.game!, steps = s.steps
+    const who = new Set(steps?.filter((x) => !x.x).map((x) => x.by))
+    const seated = s.seats.flatMap((x, seat) => (x?.kind === 'human' ? [{ key: s.players[x.pid].key, pid: x.pid, seat }] : []))
+    const players = [...(s.left ?? []), ...seated].filter((x) => who.has(x.pid))
+    if (!steps || !players.length) return
+    const names = s.seats.map((x) => (x?.kind === 'bot' ? x.name : x ? s.players[x.pid].name : 'Player'))
+    const game: Kept = { id: `${s.code}-${s.began}`, at: s.began!, names, settings: s.settings, winner: g.winner, layout: s.settings.board === 'classic' ? null : g.layout, steps }
+    for (let i = 0; i < 3; i++) try { return await this.env.GAMES.getByName('all').add(game, players) } catch (e) { console.error('game not saved', e); await new Promise((go) => setTimeout(go, 1000)) }
+  }
   private afterMove(was: number) {
     const s = this.s!, g = s.game!
     if (g.winner !== null) {
       s.phase = 'over'
+      void this.record()
       s.deadline = s.botAt = null
       if (g.winner >= 0) s.wins[g.winner]++
     } else if (g.turn !== was) this.newTurn(g.last?.lines.length ? 2000 : 0)
@@ -336,12 +365,17 @@ export class Room extends DurableObject<Env> {
       const seat = s.seats[g.turn], late = seat?.kind === 'human' && s.deadline !== null && now >= s.deadline
       if ((s.botAt !== null && now >= s.botAt) || late) {
         const was = g.turn
-        refill(g, s.settings, was)
-        const m = g.winner === null && g.turn === was ? chooseMove(g, s.settings, was, seat?.kind === 'bot' ? s.settings.level : 'normal') : null
-        if (m) {
+        // Every swap of a dead card happens at once, and then the card is played.
+        for (let more = true; more && g.winner === null && g.turn === was;) {
+          refill(g, s.settings, was)
+          const m = g.winner === null && g.turn === was ? chooseMove(g, s.settings, was, seat?.kind === 'bot' ? s.settings.level : 'normal') : null
+          if (!m) break
+          const hand = [...g.hands[was]]
           if (m.kind === 'play') play(g, s.settings, was, m.card, m.cell)
           else swap(g, s.settings, was, m.card)
+          this.keep(hand, seat?.kind === 'human' ? seat.pid : undefined, true)
           refill(g, s.settings, was)
+          more = m.kind === 'swap'
         }
         s.botAt = null
         this.afterMove(was)
@@ -376,8 +410,9 @@ export class Room extends DurableObject<Env> {
       people: Object.entries(s.players).map(([p, x]) => {
         return { pid: p, name: x.name, on: live.has(p), seat: this.seatOf(p) }
       }),
+      played: s.phase === 'over' && s.steps?.length ? { at: s.began!, steps: s.steps.map((x) => ownStep(x, pid)) } : null,
       game: g && {
-        layout: g.layout, board: g.board, lines: g.lines, turn: g.turn, swapped: g.swapped, winner: g.winner, last: g.last, shown: g.shown, n: g.n, early: g.early ?? [], act: g.act ?? null,
+        layout: g.layout, board: g.board, lines: g.lines, turn: g.turn, winner: g.winner, last: g.last, shown: g.shown, n: g.n, early: g.early ?? [], act: g.act ?? null,
         hand: seat >= 0 ? g.hands[seat] : [], deck: g.deck.length, used: { n: g.discard.length, top: g.discard.at(-1) ?? -1 }, timeLeft: s.deadline === null ? null : Math.max(0, s.deadline - Date.now()),
       },
     }

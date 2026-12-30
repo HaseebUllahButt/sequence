@@ -465,8 +465,9 @@ export class Scene {
     return i < 0 || i > 9 || j < 0 || j > 9 ? -1 : j * 10 + i
   }
 
-  highlight(cells: number[] | null, focus = -1) {
-    const list = cells ? [...cells] : []
+  /** Darkens the board, but not `cells`. A gold frame goes around `framed` and around `focus`. */
+  highlight(cells: number[] | null, focus = -1, framed = cells) {
+    const list = framed ? [...framed] : []
     for (let c = 0; c < 100; c++) this.veilData.set([255, 255, 255, !cells || cells.includes(c) ? 0 : 118], c * 4)
     if (focus >= 0 && !list.includes(focus)) list.push(focus)
     this.marks.place(list.map((c) => at(cellX(c), 0.012, cellZ(c))))

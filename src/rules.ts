@@ -26,14 +26,13 @@ export interface Game {
   deck: number[]
   discard: number[]
   turn: number
-  swapped: boolean
-  passes: number
   winner: number | null // team, or -1 for a draw
   last: Last | null
   shown: (number | null)[] // the last card each seat played
   n: number // counts turns and swaps
   early: number[] // manual: seats that lost a card by playing before their turn
   act: Act | null // the newest thing that happened at the two piles
+  full?: number // cards played since the board was full, or since the last new row after that
 }
 export interface Act { id: number; seat: number; kind: 'draw' | 'shuffle' | 'early'; card: number }
 
@@ -142,7 +141,7 @@ export function newGame(s: Settings, rnd = trueRandom): Game {
   const hands = Array.from({ length: seats }, () => deck.splice(-size))
   return {
     layout: makeLayout(s.board, rnd), board: new Array(100).fill(EMPTY), lines: [], hands, deck, discard: [],
-    turn: Math.floor(rnd() * seats), swapped: false, passes: 0, winner: null, last: null, shown: new Array(seats).fill(null), n: 0, early: [], act: null,
+    turn: Math.floor(rnd() * seats), winner: null, last: null, shown: new Array(seats).fill(null), n: 0, early: [], act: null,
   }
 }
 
@@ -181,30 +180,30 @@ function draw(g: Game, seat: number, rnd: () => number) {
 export const owed = (g: Game, s: Settings, seat: number) =>
   s.mode === 'manual' ? Math.max(0, Math.min((s.hand || autoHand(g.hands.length)) - g.hands[seat].length, g.deck.length + g.discard.length)) : 0
 
+/** A swap helps only while the bank or the used cards hold something that this team can place. */
+export function canSwap(g: Game, team: number): boolean {
+  const locked = lockedCells(g)
+  return [...new Set([...g.deck, ...g.discard])].some((c) => targets(g, c, team, locked).length > 0)
+}
+
 /** Can this seat place, take away, swap or draw anything? */
 export function canAct(g: Game, seat: number, s: Settings): boolean {
   if (owed(g, s, seat)) return true
   const team = teamOf(seat, s), locked = lockedCells(g)
-  return g.hands[seat].some((c) => targets(g, c, team, locked).length > 0 || (!g.swapped && isDead(g, c)))
+  return g.hands[seat].some((c) => targets(g, c, team, locked).length > 0 || (isDead(g, c) && canSwap(g, team)))
 }
 
-/** True when no card left in the game has a place on the board, for any team. */
-function stuck(g: Game, s: Settings): boolean {
-  const locked = lockedCells(g), left = new Set([...g.hands.flat(), ...g.deck, ...g.discard])
-  for (const card of left) for (let t = 0; t < s.teams; t++) if (targets(g, card, t, locked).length) return false
-  return true
-}
+/** Jacks can take away and place again without an end. So this many rounds with no new row, after the board is full, end the game. */
+const FULL_ROUNDS = 10
 
 function endTurn(g: Game, s: Settings) {
   const seats = g.hands.length
-  // `passes` counts swaps since the last played card. It stops a game that only swaps.
-  if (g.passes < seats * 12 && !(g.passes && stuck(g, s))) for (let i = 0; i < seats; i++) {
+  if ((g.full ?? 0) < seats * FULL_ROUNDS) for (let i = 0; i < seats; i++) {
     g.turn = (g.turn + 1) % seats
-    g.swapped = false
     g.early = (g.early ?? []).filter((x) => x !== g.turn)
     if (canAct(g, g.turn, s)) return
   }
-  // Nobody can move: most lines wins, equal lines is a draw.
+  // Nobody can move, or nothing changes any more: most lines wins, equal lines is a draw.
   const score = Array.from({ length: s.teams }, (_, t) => lineCount(g, t))
   const top = Math.max(...score)
   g.winner = score.filter((x) => x === top).length === 1 ? score.indexOf(top) : -1
@@ -219,10 +218,8 @@ export function play(g: Game, s: Settings, seat: number, card: number, cell: num
   const team = teamOf(seat, s)
   if (!Number.isInteger(cell) || !targets(g, card, team).includes(cell)) return 'That card cannot go there'
   g.hands[seat].splice(at, 1)
-  // A used one-eyed jack leaves the game. Other cards can come back when the pack runs out.
-  if (!isWind(card)) g.discard.push(card)
+  g.discard.push(card)
   g.shown[seat] = card
-  g.passes = 0
   g.n++
   let made: number[][] = []
   if (isWind(card)) {
@@ -234,24 +231,22 @@ export function play(g: Game, s: Settings, seat: number, card: number, cell: num
     for (const cells of made) g.lines.push({ team, cells })
     g.last = { seat, card, cell, kind: 'place', team, lines: made }
   }
+  g.full = made.length ? 0 : g.full || !g.board.some((b, c) => b === EMPTY && !isCorner(c)) ? (g.full ?? 0) + 1 : 0
   if (s.mode !== 'manual') draw(g, seat, rnd)
   if (made.length && lineCount(g, team) >= s.lines) g.winner = team
   else endTurn(g, s)
   return null
 }
 
-/** Swaps one dead card for a new one. Allowed once in a turn. */
+/** Swaps one dead card for a new one. A player can do this again for every dead card. */
 export function swap(g: Game, s: Settings, seat: number, card: number, rnd = trueRandom): string | null {
   if (g.winner !== null) return 'The game is over'
   if (g.turn !== seat) return 'It is not your turn'
-  if (g.swapped) return 'You can swap one card in a turn'
   const at = g.hands[seat].indexOf(card)
   if (at < 0) return 'You do not have that card'
   if (!isDead(g, card)) return 'That card still has a free place'
   g.hands[seat].splice(at, 1)
   g.discard.push(card)
-  g.swapped = true
-  g.passes++
   g.n++
   g.last = { seat, card, cell: -1, kind: 'swap', team: teamOf(seat, s), lines: [] }
   if (s.mode !== 'manual') draw(g, seat, rnd)

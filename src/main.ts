@@ -4,9 +4,10 @@ import './style.css'
 import { TEAMS, cardImage, fullName, setFaces, warmCards } from './art.ts'
 import facesUrl from './faces.webp'
 import { DEFAULTS, autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
-import { newCode, type ChatLine, type Person, type RoomView } from './proto.ts'
+import { frames, review, type Kind, type Moment } from './review.ts'
+import { newCode, type Saved, type ChatLine, type Person, type RoomView } from './proto.ts'
 import { Scene } from './scene.ts'
-import { Net } from './net.ts'
+import { Net, myKey } from './net.ts'
 import { leafFall } from './leaves.ts'
 import { play as sound, setSound, soundOn } from './sound.ts'
 import { fill, h, icon, toast, token } from './ui.ts'
@@ -39,7 +40,7 @@ faceArt.fetchPriority = 'low' // the first picture of the board goes first
 faceArt.src = facesUrl
 const faces = faceArt.decode().then(() => createImageBitmap(faceArt)).then((art) => {
   setFaces(art)
-  if (view?.game) { document.getElementById('hand')?.replaceChildren(); document.getElementById('bank')?.removeAttribute('data-key'); paint() }
+  if (view?.game && !looking) { document.getElementById('hand')?.replaceChildren(); document.getElementById('bank')?.removeAttribute('data-key'); paint() }
 }).catch(() => {})
 const failed = (e: unknown) => { console.error(e); toast('The 3D table could not start. Turn on graphics acceleration in this browser.') }
 const CLASSIC = makeLayout('classic')
@@ -102,7 +103,8 @@ function home() {
         act(h('span', { class: 'duo' }, token(0), token(2)), 'Play bots', () => create(true)),
         act(icon.people(), 'New room', () => create(false)),
         act(icon.door(), 'Join room', askCode)),
-      nameField()))
+      nameField(),
+      h('button', { class: 'plain', onclick: () => void myGames() }, 'My games')))
 }
 
 /** Opens a new room at once. The browser picks the code, and the server confirms the room a moment later. */
@@ -144,7 +146,7 @@ function route() {
   if (!code) { home(); showcase() } else if (myName) enter(code)
   else { invite(code); showcase() }
 }
-function reset() { queue.length = 0; net = null; view = null; chat = []; unread = 0; chatOpen = false; picked = -1; shownGame = -1; waiting = false; document.querySelectorAll('dialog').forEach((d) => d.close()) }
+function reset() { looking = null; queue.length = 0; net = null; view = null; chat = []; unread = 0; chatOpen = false; picked = -1; shownGame = -1; waiting = false; document.querySelectorAll('dialog').forEach((d) => d.close()) }
 function goHome() { history.pushState(null, '', '/'); reset(); home(); showcase() }
 addEventListener('popstate', route)
 
@@ -192,10 +194,16 @@ function take(v: RoomView) {
   if (waiting && v.game && old?.game && v.game.n < old.game.n && v.phase === old.phase) return
   waiting = false
   view = v
+  // Somebody looks back at the finished game: the room waits behind it until something new starts.
+  if (looking && v.phase === 'over') return
+  if (looking) { looking = null; mode = '' }
   if (!old || old.phase !== v.phase || old.seat !== v.seat) { picked = -1 }
   turnEnds = v.game?.timeLeft != null ? performance.now() + v.game.timeLeft : 0
   hovered = -1
   if (picked >= 0 && (!v.game || old?.game?.hand[picked] !== v.game.hand[picked])) picked = -1
+  // After a swap, the next dead card is ready to go too.
+  if (swapping && v.phase === 'play' && v.game!.turn === v.seat) picked = v.game!.hand.findIndex((c) => isDead(v.game!, c))
+  swapping = false
   paint()
   const act = v.game?.act, was = old?.game
   if (act && was && v.phase !== 'lobby' && act.id !== (was.act?.id ?? 0)) {
@@ -215,7 +223,7 @@ const isHost = () => view!.host === view!.you
 
 function finish() {
   const w = view!.game!.winner!
-  setTimeout(() => { if (view?.phase === 'over') { sound('win'); if (w >= 0) leafFall() } }, 900)
+  setTimeout(() => { if (view?.phase === 'over' && !looking) { sound('win'); if (w >= 0) leafFall() } }, 900)
 }
 
 let mode = ''
@@ -387,6 +395,91 @@ function manage() {
     h('button', { class: 'plain red', onclick: () => { d.close(); net?.send({ t: 'lobby' }) } }, 'End game'))
 }
 
+// ---------- looking back at a finished game
+
+let looking: Saved | null = null
+/** The game that just ended, as this player saw it. */
+function lastGame(): Saved | null {
+  const v = view!, p = v.played
+  if (!p || v.seat < 0 || !p.steps.some((x) => x.h && x.s === v.seat)) return null
+  return { id: '', at: p.at, seat: v.seat, names: v.seats.map((x) => x?.name ?? 'Player'), settings: v.settings, winner: v.game!.winner, layout: v.game!.layout, steps: p.steps }
+}
+const LABEL: Record<Kind, [string, string]> = { row: ['missed row', 'missed rows'], block: ['missed block', 'missed blocks'], jack: ['wasted jack', 'wasted jacks'], stuck: ['wasted token', 'wasted tokens'] }
+const TIP: Record<Kind, string> = {
+  row: 'Before each turn, look for a line where you need one more token.',
+  block: 'Block a rival as soon as they have three in a line.',
+  jack: 'Keep a jack to finish a row or to stop one.',
+  stuck: 'Do not place a token where rivals already closed every line.',
+}
+const counts = (list: Moment[]) => (['row', 'block', 'jack', 'stuck'] as const).map((k) => [k, list.filter((m) => m.kind === k).length] as const).filter(([, n]) => n)
+const inWords = (list: Moment[]) => counts(list).map(([k, n]) => `${n} ${LABEL[k][n > 1 ? 1 : 0]}`).join(', ')
+const result = (g: Saved) => (g.winner === null ? 'Not finished' : g.winner < 0 ? 'Draw' : g.winner === g.seat % g.settings.teams ? 'You won' : 'You lost')
+
+async function myGames() {
+  const head = h('h2', {}, 'My games'), body = h('div', { class: 'list', role: 'status' }, 'Loading')
+  const d = sheet('games', 'My games', head, body)
+  let games: Saved[]
+  try {
+    const r = await fetch('/api/games', { method: 'POST', body: JSON.stringify({ key: myKey }) })
+    if (!r.ok) throw new Error(((await r.json()) as { error?: string }).error)
+    games = (await r.json()) as Saved[]
+  } catch (e) { d.close(); return toast((e as Error).message || 'Your games did not load. Try again.') }
+  if (!games.length) { body.textContent = 'Your games show here after you play one.'; return }
+  const found = games.map((g) => review(g).moments), ended = games.filter((g) => g.winner !== null)
+  const worst = counts(found.flat()).sort((a, b) => b[1] - a[1])[0]
+  if (ended.length) head.textContent = `You won ${ended.filter((g) => result(g) === 'You won').length} of ${ended.length}`
+  body.replaceWith(...[worst ? h('p', {}, h('b', {}, `Most often: ${LABEL[worst[0]][1]}. `), TIP[worst[0]]) : null,
+    h('ul', { class: 'folk' }, ...games.map((g, i) => h('li', {}, h('button', { class: 'plain', onclick: () => { d.close(); look(g) } },
+      h('b', {}, result(g)), h('span', {}, inWords(found[i]) || 'No clear mistakes'), h('time', {}, new Date(g.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))))))].filter((x) => x !== null))
+}
+
+/** Shows a finished game move by move. It stops at each move that could be better. */
+function look(g: Saved) {
+  const all = frames(g), { moments, unlucky } = review(g), end = g.steps.length, sum = inWords(moments)
+  looking = g
+  app.className = 'game look'
+  mode = ''
+  room.disconnect()
+  const leave = () => { looking = null; if (view) { shownGame = 0; paint() } else { home(); showcase(); aim() } }
+  const title = h('strong', {}), text = h('p', { role: 'status' }), hand = h('div', { id: 'held' })
+  const bar = h('input', { type: 'range', min: 0, max: end, 'aria-label': 'Move', oninput: () => show(+bar.value) })
+  const back = h('button', { class: 'plain', onclick: () => show(prev()) }, 'Back'), next = h('button', { class: 'main', onclick: () => show(after()) }, 'Next')
+  let k = end
+  const prev = () => [...moments].reverse().find((m) => m.at < k)?.at ?? 0, after = () => moments.find((m) => m.at > k || (k === end && m.at >= 0))?.at ?? end
+  const name = (seat: number) => (seat === g.seat ? 'You' : g.names[seat] ?? 'Player')
+  const did = (x: Saved['steps'][number]) => (x.p < 0 ? 'swapped' : isWind(x.c) ? 'took a token away with' : 'played') + ` the ${fullName(x.c)}`
+  const why = (m: Moment) => {
+    const card = `Your ${fullName(m.card)}`, you = `You ${did(g.steps[m.at])}.`
+    if (m.kind === 'row') return `${you} ${card} could finish ${m.win ? 'the row and win the game' : 'a row'}.`
+    if (m.kind === 'block') return `${name(m.rival)} had ${m.have} of 5 here, and ${m.win ? 'won with this row' : 'finished the row'} ${m.later > 1 ? `${m.later} turns later` : 'on the next turn'}. ${you} ${card} could stop it.`
+    if (m.kind === 'jack') return `${you} That did not make or stop a strong line. Keep a jack for later. ${card} could go here.`
+    return `${you} No row was possible there. ${card} could build a line here.`
+  }
+  function show(to: number) {
+    k = Math.max(0, Math.min(end, to))
+    const f = all[k], m = moments.find((x) => x.at === k), last = k ? g.steps[k - 1] : null, step = g.steps[k]
+    scene?.setLayout(f.layout)
+    scene?.sync(f.board, f.lines, last?.p ?? -1, true)
+    const won = [...new Set(f.lines.filter((l) => l.team === g.winner).flatMap((l) => l.cells))]
+    scene?.highlight(m ? [...new Set([...m.line, ...m.cells])] : k === end && won.length ? won : null, -1, m?.cells)
+    bar.value = String(k)
+    title.textContent = m ? { row: 'Missed row', block: 'Missed block', jack: 'Wasted jack', stuck: 'Wasted token' }[m.kind] : k === end ? result(g) : `Move ${k} of ${end}`
+    text.textContent = m ? why(m)
+      : k === end ? (sum ? `${sum[0].toUpperCase()}${sum.slice(1)}.` : 'No clear mistakes.') + (unlucky ? ` You had no card to stop ${unlucky > 1 ? `${unlucky} other rows` : `${moments.some((x) => x.kind === 'block') ? 'one other row' : 'their row'}`}.` : '')
+      : last ? `${name(last.s)} ${did(last)}.` : 'The start of the game.'
+    const cards = step?.s === g.seat && step.h ? step.h : []
+    hand.replaceChildren(...cards.map((c) => h('img', { src: cardImage(c), alt: fullName(c), class: m && c === m.card ? 'on' : undefined })))
+    back.disabled = k === 0
+    next.textContent = k !== end ? 'Next' : moments.length ? 'Show me' : 'Next'
+    next.disabled = k === end && !moments.length
+  }
+  fill(app, h('div', { id: 'tools' }, h('button', { class: 'round', 'aria-label': 'Close the review', onclick: leave }, icon.back()), h('h2', {}, 'Review')),
+    h('div', { id: 'stage' }), h('div', { id: 'foot', class: 'paper' }, title, text, hand, bar, h('div', { class: 'go' }, back, next)))
+  room.observe($('stage'))
+  show(end)
+  aim()
+}
+
 // ---------- the game
 
 function paintGame() {
@@ -436,7 +529,8 @@ function paintHand() {
     const w = g.winner!
     fill(end, w >= 0 ? token(w) : null, h('strong', {}, w < 0 ? 'Draw' : v.seat >= 0 && teamOf(v.seat) === w ? 'You win' : `${TEAMS[w].name} wins`),
       isHost() ? h('button', { class: 'main', 'data-k': 'again', onclick: () => net?.send({ t: 'start' }) }, 'Play again') : null,
-      isHost() ? h('button', { class: 'plain', 'data-k': 'room', onclick: () => net?.send({ t: 'lobby' }) }, 'Room') : null)
+      isHost() ? h('button', { class: 'plain', 'data-k': 'room', onclick: () => net?.send({ t: 'lobby' }) }, 'Room') : null,
+      lastGame() ? h('button', { class: 'plain', 'data-k': 'review', onclick: () => { const g = lastGame(); if (g) look(g) } }, 'Review') : null)
     note.textContent = ''
     paintPiles(-1)
     hand.replaceChildren()
@@ -453,7 +547,7 @@ function paintHand() {
     : due && card < 0 ? (turn ? `Your turn. ${get}` : get)
     : !turn ? (waiting ? '' : `${v.seats[g.turn]?.name ?? ''} is playing`)
     : card < 0 ? 'Your turn'
-    : dead ? (g.swapped ? 'You swapped a card this turn' : manual() ? 'Both places are taken. Put it on Dispense' : 'Both places are taken')
+    : dead ? (manual() ? 'Both places are taken. Put it on Dispense' : 'Both places are taken')
     : isWild(card) ? 'Place it on any free card' : isWind(card) ? 'Take away a rival token' : 'Tap a lit card'
   const old = new Map([...hand.children].map((e) => [(e as HTMLElement).dataset.id, e as HTMLButtonElement]))
   const seen = new Map<number, number>()
@@ -481,7 +575,7 @@ function paintHand() {
   for (const e of old.values()) e.remove()
   kids.forEach((e, i) => { if (hand.children[i] !== e) hand.insertBefore(e, hand.children[i] ?? null) })
   hand.style.setProperty('--n', String(kids.length))
-  if (dead && turn && !g.swapped && !manual()) fill(end, h('button', { class: 'main', 'data-k': 'swap', onclick: swapCard }, icon.swap(), 'Swap card'))
+  if (dead && turn && !manual()) fill(end, h('button', { class: 'main', 'data-k': 'swap', onclick: swapCard }, icon.swap(), 'Swap card'))
   lightUp()
 }
 
@@ -491,19 +585,20 @@ function owe() {
   const v = view!, g = v.game!
   return manual() && v.seat >= 0 && v.phase === 'play' ? Math.max(0, Math.min((v.settings.hand || autoHand(v.seats.length)) - g.hand.length, g.deck + g.used.n)) : 0
 }
-function swapCard() { waiting = net?.send({ t: 'swap', card: view!.game!.hand[picked] }) ?? false; picked = -1; paintHand() }
+let swapping = false
+function swapCard() { swapping = true; waiting = net?.send({ t: 'swap', card: view!.game!.hand[picked] }) ?? false; picked = -1; paintHand() }
 function tapBank() {
   const g = view!.game!
   if (!g.deck && g.used.n) net?.send({ t: 'shuffle' })
   else if (owe()) net?.send({ t: 'draw' })
   else $('note').textContent = 'Your hand is full'
 }
-function tapSpent() { if (myTurn() && picked >= 0 && isDead(view!.game!, view!.game!.hand[picked]) && !view!.game!.swapped) swapCard() }
+function tapSpent() { if (myTurn() && picked >= 0 && isDead(view!.game!, view!.game!.hand[picked])) swapCard() }
 
 let topCard = -1
 /** The two piles: the bank to draw from, and the cards that were played. */
 function paintPiles(card: number) {
-  const v = view!, g = v.game!, own = manual() && v.seat >= 0, shuffleNow = own && !g.deck && g.used.n > 0, drop = own && card >= 0 && myTurn() && !g.swapped && isDead(g, card)
+  const v = view!, g = v.game!, own = manual() && v.seat >= 0, shuffleNow = own && !g.deck && g.used.n > 0, drop = own && card >= 0 && myTurn() && isDead(g, card)
   const bank = $('bank') as HTMLButtonElement, spent = $('spent') as HTMLButtonElement
   bank.disabled = !own
   bank.classList.toggle('call', shuffleNow || owe() > 0)
@@ -549,7 +644,7 @@ function put(cell: number) {
   const team = teamOf(v.seat), board = [...g.board], lines: Line[] = [...g.lines]
   if (isWind(card)) board[cell] = -1
   else { board[cell] = team; for (const cells of findLines(board, lines, cell, team)) lines.push({ team, cells }) }
-  const hand = [...g.hand], shown = [...g.shown], used = isWind(card) ? g.used : { n: g.used.n + 1, top: card }
+  const hand = [...g.hand], shown = [...g.shown], used = { n: g.used.n + 1, top: card }
   hand.splice(picked, 1)
   shown[v.seat] = card
   waiting = true
@@ -592,7 +687,7 @@ addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter' && cursor >= 0) { e.preventDefault(); put(cursor) }
 })
 function say(t: string) { const l = $('live'); if (t && l.textContent !== t) l.textContent = t }
-wide.addEventListener('change', () => { if (view) { paint(); requestAnimationFrame(() => aim(true)) } })
+wide.addEventListener('change', () => { if (view && !looking) { paint(); requestAnimationFrame(() => aim(true)) } })
 
 route()
 aim()

@@ -45,7 +45,7 @@ test('a jack cannot remove a token in a finished line, or your own', () => {
   assert.equal(g.board[40], -1)
 })
 
-test('a dead card can be swapped once in a turn', () => {
+test('every dead card can be swapped in one turn', () => {
   const s = S({ teams: 2 }), g = R.newGame(s, seeded(2))
   g.turn = 0
   const card = g.layout[1]
@@ -53,11 +53,13 @@ test('a dead card can be swapped once in a turn', () => {
   assert.ok(R.swap(g, s, 0, card))
   g.layout.forEach((l, c) => { if (l === card) g.board[c] = c === 1 ? 0 : 1 })
   assert.equal(R.swap(g, s, 0, card), null)
+  assert.equal(R.swap(g, s, 0, card), null)
   assert.equal(g.hands[0].length, 4)
-  assert.ok(R.swap(g, s, 0, card))
+  assert.equal(g.turn, 0)
+  assert.deepEqual(g.discard, [card, card])
 })
 
-test('a used one-eyed jack never comes back, and its player still draws a card', () => {
+test('a used jack goes to the used cards, and only its player draws a card', () => {
   const s = S({ teams: 2 }), g = R.newGame(s)
   g.turn = 0
   g.board[40] = 1
@@ -67,7 +69,7 @@ test('a used one-eyed jack never comes back, and its player still draws a card',
   assert.equal(R.play(g, s, 0, R.JACK, 40), null)
   assert.equal(g.hands[0].length, size)
   assert.deepEqual(g.hands[1], rival)
-  assert.ok(!g.discard.includes(R.JACK) && !g.deck.includes(R.JACK))
+  assert.equal(g.discard.at(-1), R.JACK)
 })
 
 test('the shuffle gives every card the same chance in every place', () => {

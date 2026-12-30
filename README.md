@@ -24,6 +24,7 @@ No account. No download. Works on phones.
 | **Rooms** | One tap opens a room. Share the 4-letter code or the link. |
 | **Host controls** | Set teams, players, rows to win, hand size, turn timer and board. Move or kick players, and lock the room. |
 | **Bots** | Easy, Normal and Hard. They fill empty seats, and take over when a player leaves. |
+| **Review** | The server keeps your games. After a game, or later from My games, step through every move. The board shows missed rows, missed blocks and wasted jacks, and the card that was better. |
 | **Two modes** | **Normal** draws cards for you. **Manual** feels like the real table: you draw from the bank yourself, and a card played too early is lost. |
 | **Chat** | In the room and in the game. |
 | **Drop out, come back** | A reload keeps your seat and your cards. If the host leaves, another player becomes host. |
@@ -48,7 +49,9 @@ No account. No download. Works on phones.
 |---|---|
 | **Two-eyed jack** ♣ ♦ | Wild. Put a token on any open place. |
 | **One-eyed jack** ♠ ♥ | Take away one token of another team. A finished row is safe. |
-| **Dead card** | Both of its places are covered. Swap it for a new one on your turn. |
+| **Used cards** | Every used card, jacks too, goes to the Dispense. An empty Bank is filled with the shuffled Dispense. |
+| **Full board** | After the board is full, 10 rounds with no new row end the game. The team with the most rows wins. |
+| **Dead card** | Both of its places are covered. On your turn, swap as many of them as you want. |
 
 When the bank is empty, the used cards are shuffled into a new one.
 
@@ -73,6 +76,8 @@ flowchart LR
 |---|---|
 | `src/rules.ts` | All game rules, with no screen or network code |
 | `src/bot.ts` | The bots |
+| `src/review.ts` | Finds the moves that could be better |
+| `worker/games.ts` | The store of played games |
 | `src/scene.ts`, `src/shape.ts` | The 3D table |
 | `src/art.ts` | Cards, board and chinar leaf |
 | `src/main.ts` | Screens and controls |

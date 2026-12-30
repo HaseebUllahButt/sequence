@@ -1,9 +1,11 @@
 import { newCode } from '../src/proto.ts'
+import { Games } from './games.ts'
 import { Room } from './room.ts'
-export { Room }
+export { Games, Room }
 
 export interface Env {
   ROOM: DurableObjectNamespace<Room>
+  GAMES: DurableObjectNamespace<Games>
   ASSETS: Fetcher
   LIMIT: RateLimit
 }
@@ -31,6 +33,14 @@ export default {
       if (req.headers.get('upgrade') !== 'websocket') return json({ error: 'Wrong request' }, 426)
       if (!(await env.LIMIT.limit({ key: (url.searchParams.has('new') ? 'new:' : 'ws:') + ip })).success) return json({ error: 'Too many tries. Wait one minute.' }, 429)
       return env.ROOM.getByName(ws[1]).fetch(req)
+    }
+
+    // The key goes in the body, so it never shows in an address or a log.
+    if (url.pathname === '/api/games' && req.method === 'POST') {
+      if (!(await env.LIMIT.limit({ key: 'games:' + ip })).success) return json({ error: 'Too many tries. Wait one minute.' }, 429)
+      const { key } = await req.json<{ key?: unknown }>().catch(() => ({ key: null }))
+      if (typeof key !== 'string' || key.length < 16 || key.length > 64) return json({ error: 'Wrong request' }, 400)
+      return json(await env.GAMES.getByName('all').list(key))
     }
 
     return json({ error: 'Not found' }, 404)

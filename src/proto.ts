@@ -3,7 +3,11 @@ import type { Game, Settings } from './rules.ts'
 
 export interface SeatView { kind: 'human' | 'bot'; name: string; pid: string | null; on: boolean }
 export interface Person { pid: string; name: string; on: boolean; seat: number }
-export type GameView = Omit<Game, 'hands' | 'deck' | 'discard' | 'passes'> & { hand: number[]; deck: number; used: { n: number; top: number }; timeLeft: number | null }
+export type GameView = Omit<Game, 'hands' | 'deck' | 'discard' | 'full'> & { hand: number[]; deck: number; used: { n: number; top: number }; timeLeft: number | null }
+/** One turn. `p` is the cell, or -1 for a swap. `h` is the hand before it, only for the player who held it. `x` marks a move that the room made for an absent player. */
+export interface Step { s: number; c: number; p: number; h?: number[]; x?: 1 }
+/** A game that is over, as one player may see it. `winner` is null when the game was not finished. */
+export interface Saved { id: string; at: number; seat: number; names: string[]; settings: Settings; winner: number | null; layout: number[] | null; steps: Step[] }
 export interface RoomView {
   t: 'room'
   code: string
@@ -17,6 +21,7 @@ export interface RoomView {
   people: Person[]
   wins: number[]
   game: GameView | null
+  played?: { at: number; steps: Step[] } | null // the whole game, after it ends
 }
 export interface ChatLine { id: number; pid: string; name: string; seat: number; text: string }
 export type FromServer =
