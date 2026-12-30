@@ -214,7 +214,7 @@ const isHost = () => view!.host === view!.you
 
 function finish() {
   const w = view!.game!.winner!
-  setTimeout(() => { if (view?.phase === 'over') { sound('win'); if (w >= 0) { leafFall(); scene?.cheer([...new Set(view.game!.lines.filter((l) => l.team === w).flatMap((l) => l.cells))]) } } }, 900)
+  setTimeout(() => { if (view?.phase === 'over') { sound('win'); if (w >= 0) leafFall() } }, 900)
 }
 
 let mode = ''

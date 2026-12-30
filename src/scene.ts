@@ -501,14 +501,6 @@ export class Scene {
     }, () => { this.flying.delete(c); this.dirtyChips = true })
   }
 
-  /** The winning tokens jump in a wave, twice. */
-  cheer(cells: number[]) {
-    for (const round of [0, 1]) cells.forEach((cell, i) => {
-      const c = this.chips[cell]
-      if (c) this.run(0.55, round * 1.1 + i * 0.09, (k) => { c.y = Math.sin(k * Math.PI) * 1.3; c.flip = k === 1 ? 0 : k * k * (3 - 2 * k) * Math.PI * 2 }, () => { if (i === 0) this.onLand('place') })
-    })
-  }
-
   /** Screen position of a cell, for tests and labels. */
   where(cell: number) {
     const s = this.stage, { d, shift } = fit(s, this.tilt), z = cellZ(cell), k = s.h / 2 / T / (d - Math.sin(this.tilt) * z)
