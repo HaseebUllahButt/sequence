@@ -1,7 +1,7 @@
 import { BOARD_H, BOARD_W, CELL_H, CELL_W, TEAMS, drawBoard, traceLeaf } from './art.ts'
 import type { Line } from './rules.ts'
 import { FOV, fit, type Rect } from './camera.ts'
-import { circle, join, linear, loft, plate, rounded, turned, type Outline, type Ring, type Solid } from './shape.ts'
+import { circle, join, linear, loft, painted, plate, rounded, turned, type Outline, type Ring, type Solid } from './shape.ts'
 import woodUrl from './wood.webp'
 
 interface Chip { team: number; cell: number; y: number; dx: number; dz: number; spin: number; flip: number; tilt: number; size: number; gold: boolean }
@@ -105,7 +105,6 @@ export class Scene {
   private darkSize = 0
   private dirtyShade = true
   private printed = '' // what the board picture shows now
-  private wood = new Image()
   private quick: ImageBitmap | null = null
 
   private table: Thing
@@ -164,11 +163,11 @@ export class Scene {
       moveTo: (x, y) => leaf.push([x, y]), lineTo: (x, y) => leaf.push([x, y]),
       quadraticCurveTo: (a, b, x, y) => { const [p, q] = leaf[leaf.length - 1]; for (const t of [0.34, 0.67, 1]) { const s = 1 - t; leaf.push([s * s * p + 2 * s * t * a + t * t * x, s * s * q + 2 * s * t * b + t * t * y]) } },
     }, 0, 0, 0.232, 1)
-    this.tokens = TEAMS.map((t) => new Thing(join(turned(side, 44, linear(t.chip)), plate(leaf, 0.102, undefined, linear(t.light))), { shine: [...linear('#363636'), 55], casts: true }))
+    const disc = turned(side, 44), logo = plate(leaf, 0.102)
+    this.tokens = TEAMS.map((t) => new Thing(join(painted(disc, linear(t.chip)), painted(logo, linear(t.light))), { shine: [...linear('#363636'), 55], casts: true }))
     const hoop = Array.from({ length: 9 }, (_, i): Ring => { const a = Math.PI / 2 - (i * Math.PI) / 4; return [CHIP_R + 0.006 + 0.026 * Math.cos(a), 0.026 * Math.sin(a), Math.cos(a), Math.sin(a)] })
     this.rims = new Thing(loft(circle(44), hoop), { tint: linear('#fffaf0'), shine: [...linear('#5a5a5a'), 55], glow: linear('#4a4436') })
 
-    this.wood.src = woodUrl
     const start = () => this.start().catch((e) => this.onFail(e))
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.state = 'waiting' })
     canvas.addEventListener('webglcontextrestored', start)
@@ -194,14 +193,15 @@ export class Scene {
     this.maps = { white: pixel(255, 255, 255), board: pixel(1, 10, 7), wood: pixel(18, 7, 3), veil: gl.createTexture()! }
     for (const x of this.things()) this.build(x)
     this.veilUp()
+    // The browser unpacks the pictures beside the page too.
+    const unpack = (url: string) => fetch(url).then((r) => r.blob()).then((b) => createImageBitmap(b)).catch(() => null)
+    const pictures = [unpack(woodUrl), unpack(this.first.src)]
     // The chip prepares its programs beside the page, so the menu never freezes.
-    if (wait) while (!gl.getProgramParameter(this.main, wait.COMPLETION_STATUS_KHR) && !gl.isContextLost()) await new Promise((ok) => setTimeout(ok, 8))
+    if (wait) while (![this.main, this.depth].every((p) => gl.getProgramParameter(p, wait.COMPLETION_STATUS_KHR)) && !gl.isContextLost()) await new Promise((ok) => setTimeout(ok, 8))
     if (gl.isContextLost()) return
     for (const p of [this.main, this.depth]) if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'The table did not start')
     this.spot.clear()
-    // The browser unpacks the pictures beside the page too.
-    const unpack = (m: HTMLImageElement) => m.decode().then(() => createImageBitmap(m)).catch(() => null)
-    const [wood, board] = await Promise.all([unpack(this.wood), unpack(this.first)])
+    const [wood, board] = await Promise.all(pictures)
     if (gl.isContextLost()) return
     if (wood) this.picture(this.maps.wood, wood, true)
     this.quick = board

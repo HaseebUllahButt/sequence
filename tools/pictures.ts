@@ -1,4 +1,4 @@
-// Draws src/wood.webp (the walnut table) and src/board.webp and src/board-small.webp (the first picture of the board).
+// Draws src/wood.webp (the walnut table) and src/board.webp (the first picture of the board).
 // Run it again after a change to the art:
 //   node tools/pictures.ts <folder that has playwright-core> <browser> [deck]
 // With a deck folder it also makes src/faces.webp from JS.svg ... KD.svg of the public domain deck at
@@ -35,7 +35,7 @@ if (process.argv[2]) {
   const save = async (name: string, code: string) => {
     const url: string = await page.evaluate(`(async () => { ${rules}\n${art}\n${drawWood}\nconst seeded = ${seeded}
       const f = new FontFace('Rubik Variable', 'url(data:font/woff2;base64,${font})', { weight: '300 900' }); document.fonts.add(await f.load())
-      return (${code}).toDataURL('image/webp', ${name === 'faces.webp' ? 0.6 : 0.74}) })()`)
+      return (${code}).toDataURL('image/webp', ${name === 'wood.webp' ? 0.74 : 0.6}) })()`)
     writeFileSync(new URL('../src/' + name, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
   }
   const data = (file: string | URL, type: string) => `data:${type};base64,${readFileSync(file).toString('base64')}`
@@ -54,6 +54,6 @@ if (process.argv[2]) {
       return c })()`)
   }
   await save('wood.webp', 'drawWood(1024, seeded(77))')
-  for (const [name, size] of [['board.webp', 1024], ['board-small.webp', 640]] as const) await save(name, `await (async () => { const m = new Image(); m.src = '${data(new URL('../src/faces.webp', import.meta.url), 'image/webp')}'; await m.decode(); setFaces(m); return drawBoard(${JSON.stringify(makeLayout('classic'))}, ${size}) })()`)
+  await save('board.webp', `await (async () => { const m = new Image(); m.src = '${data(new URL('../src/faces.webp', import.meta.url), 'image/webp')}'; await m.decode(); setFaces(m); return drawBoard(${JSON.stringify(makeLayout('classic'))}, 768) })()`)
   await browser.close()
 }
