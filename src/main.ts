@@ -7,6 +7,7 @@ import { DEFAULTS, autoHand, findLines, isDead, isWild, isWind, lineCount, makeL
 import { newCode, type ChatLine, type Person, type RoomView } from './proto.ts'
 import { Scene } from './scene.ts'
 import { Net } from './net.ts'
+import { leafFall } from './leaves.ts'
 import { play as sound, setSound, soundOn } from './sound.ts'
 import { fill, h, icon, toast, token } from './ui.ts'
 import { flat, type Rect } from './camera.ts'
@@ -213,7 +214,7 @@ const isHost = () => view!.host === view!.you
 
 function finish() {
   const w = view!.game!.winner!
-  setTimeout(() => { if (view?.phase === 'over') { sound('win'); if (w >= 0) scene?.cheer([...new Set(view.game!.lines.filter((l) => l.team === w).flatMap((l) => l.cells))]) } }, 900)
+  setTimeout(() => { if (view?.phase === 'over') { sound('win'); if (w >= 0) { leafFall(); scene?.cheer([...new Set(view.game!.lines.filter((l) => l.team === w).flatMap((l) => l.cells))]) } } }, 900)
 }
 
 let mode = ''
