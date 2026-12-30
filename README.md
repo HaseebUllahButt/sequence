@@ -94,3 +94,7 @@ To put it on your own Cloudflare account, change `account_id` and `routes` in `w
 ## Credits
 
 The king, queen and jack pictures come from the public domain deck by [Byron Knoll](https://github.com/notpeter/Vector-Playing-Cards). Fonts: [Lilita One](https://fonts.google.com/specimen/Lilita+One) and [Rubik](https://fonts.google.com/specimen/Rubik).
+
+## License
+
+[MIT](LICENSE)

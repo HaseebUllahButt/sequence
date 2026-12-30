@@ -1,6 +1,7 @@
 {
   "name": "sequence",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite build --watch & wrangler dev --port 8790",
