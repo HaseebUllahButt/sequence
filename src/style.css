@@ -2,7 +2,7 @@
   --ivory:#f6ecd6;--ink:#1c211f;--lac:#12382f;--lac2:#1b4a3f;--deep:#0d2923;--gold:#d9a441;--soft:#c9d4c4;--wood:#2a180e;
   --t0:#a62f22;--t1:#dd9a22;--t2:#1f6f94;--l0:#f2b7a2;--l1:#fff0c4;--l2:#bfe6f2;--i0:#ffb9a6;--i1:#ffd886;--i2:#a5dcf0;
   --r:12px;--gap:12px;color-scheme:dark;
-  font-family:"Anek Latin Variable",system-ui,sans-serif;font-size:17px;line-height:1.3;color:var(--ivory)
+  font-family:"Rubik Variable",system-ui,sans-serif;font-size:17px;line-height:1.3;color:var(--ivory)
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--wood) url(./wood.webp) center/900px}
@@ -19,7 +19,7 @@ button:disabled{cursor:default}
 #table.ready{opacity:1}
 #app{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
 #app>*{pointer-events:auto}
-h1{font:400 clamp(56px,11vmin,116px)/.9 "Rozha One",serif;color:var(--ivory);text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080;pointer-events:none!important;text-align:center}
+h1{font:400 clamp(56px,11vmin,116px)/.9 "Lilita One",sans-serif;color:var(--ivory);text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080;pointer-events:none!important;text-align:center}
 h2{font-size:20px;font-weight:700;line-height:1.1}
 
 .main,.plain{min-height:48px;padding:0 22px;border-radius:var(--r);font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;transition:transform .12s,background .15s}
@@ -29,7 +29,7 @@ h2{font-size:20px;font-weight:700;line-height:1.1}
 .plain.red{background:#7d2419}
 .main:active,.plain:active,.round:active{transform:scale(.96)}
 .round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--lac);position:relative;transition:transform .12s,background .15s}
-.round em{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;border-radius:10px;background:var(--t0);font:700 13px/20px "Anek Latin Variable";padding:0 5px}
+.round em{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;border-radius:10px;background:var(--t0);font:700 13px/20px "Rubik Variable";padding:0 5px}
 input{background:var(--deep);border:1px solid #ffffff2e;border-radius:var(--r);min-height:48px;padding:0 16px;width:100%;min-width:0}
 input::placeholder{color:#b7c4b5}
 
@@ -43,7 +43,7 @@ input::placeholder{color:#b7c4b5}
 .deal i{width:clamp(48px,13vw,64px);aspect-ratio:1;display:grid;place-items:center;color:var(--t2)}
 .deal i svg{width:100%;height:100%}
 .deal:nth-child(2) i{color:var(--t0)}.deal:nth-child(3) i{color:#a36a10}
-.deal b{font-size:clamp(17px,4.6vw,21px);line-height:1}
+.deal b{font-size:clamp(15px,4.1vw,19px);line-height:1}
 .deal:nth-child(1){transform:rotate(-7deg) translate(6px,8px)}
 .deal:nth-child(2){z-index:1}
 .deal:nth-child(3){transform:rotate(7deg) translate(-6px,8px)}
@@ -52,8 +52,7 @@ input::placeholder{color:#b7c4b5}
   .main:hover{background:#fff}.seat:not(:disabled,.free,.me):hover,.seat.free button:hover,.plain:hover,.round:hover{background:#24604f}.plain.red:hover{background:#98301f}
 }
 .duo{display:flex;width:100%;height:100%;align-items:center;justify-content:center}.deal .duo svg{width:66%;height:66%;flex:none;margin:0 -9%}.deal .duo svg:first-child{translate:0 -14%}.deal .duo svg:last-child{translate:0 14%}
-.busy .fan{opacity:.6;pointer-events:none}
-.bigcode{font:400 54px/1 "Rozha One",serif;letter-spacing:.12em;margin-right:-.12em}
+.bigcode{font:400 54px/1 "Lilita One",sans-serif;letter-spacing:.12em;margin-right:-.12em}
 .home.wait{justify-content:flex-start;gap:24px}
 
 /* dialogs, messages */
@@ -63,7 +62,7 @@ input::placeholder{color:#b7c4b5}
 .sheet h2{padding-right:44px;overflow:hidden;text-overflow:ellipsis;min-height:28px;line-height:28px}
 .sheet .x{position:absolute;top:14px;right:14px;background:none}
 .sheet .name{padding-right:44px}.sheet .name input{width:100%;text-align:left}
-.sheet input.code{font:400 48px/1 "Rozha One",serif;text-align:center;letter-spacing:.14em;height:84px;text-transform:uppercase}
+.sheet input.code{font:400 48px/1 "Lilita One",sans-serif;text-align:center;letter-spacing:.14em;height:84px;text-transform:uppercase}
 .folk{list-style:none;display:flex;flex-direction:column;gap:8px}
 .folk li{display:flex;align-items:center;gap:10px;min-height:48px}
 .folk li span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -97,7 +96,7 @@ input::placeholder{color:#b7c4b5}
 #room>*{flex:none}
 .lobby #side{align-self:start;height:min(100%,560px)}
 .codebig{display:flex;align-items:center;gap:20px;border-radius:var(--r);padding:0 6px}
-.codebig b{font:400 clamp(56px,9vmin,84px)/1 "Rozha One",serif;letter-spacing:.08em;text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080}
+.codebig b{font:400 clamp(56px,9vmin,84px)/1 "Lilita One",sans-serif;letter-spacing:.08em;text-shadow:0 2px 0 #1a0c05,0 -1px 0 #00000080}
 .codebig span{height:44px;padding:0 18px 0 14px;border-radius:22px;background:var(--lac);display:flex;align-items:center;gap:8px;font-weight:700}
 .tables{width:100%;display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:14px}
 .tables .team{min-width:0;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--lac)}
@@ -108,7 +107,7 @@ input::placeholder{color:#b7c4b5}
 .seat{height:60px;border-radius:var(--r);background:var(--lac2);display:flex;align-items:center;gap:10px;padding:0 12px;font-weight:600;font-size:18px;min-width:0;text-align:left}
 .seat>span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .seat small{font-weight:500;color:var(--soft)}.seat em{color:var(--gold)}
-.face{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;flex:none;font:700 18px/1 "Anek Latin Variable";font-style:normal;background:var(--t);color:var(--ivory)}
+.face{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;flex:none;font:700 18px/1 "Rubik Variable";font-style:normal;background:var(--t);color:var(--ivory)}
 .seat.me{background:var(--ivory);color:var(--ink)}.seat.me em{color:#8a5c0c}
 .seat.free{background:var(--deep);padding:6px;gap:6px}
 .seat.free button{height:100%;flex:1;min-width:0;border-radius:8px;font-weight:600;font-size:17px;white-space:nowrap}
@@ -175,11 +174,11 @@ input::placeholder{color:#b7c4b5}
 #end:empty{display:none}
 .over #foot{grid-template:auto/minmax(0,1fr)}.over #end{position:static;background:var(--lac);border-radius:18px;padding:14px 18px;flex-wrap:wrap;justify-content:center;max-width:100%}
 .over #hand,.over #note,.over .pile{display:none}
-.over #end strong{font:400 34px/1 "Rozha One",serif;margin-right:8px}
+.over #end strong{font:400 34px/1 "Lilita One",sans-serif;margin-right:8px}
 .over #end .token{width:44px;height:44px}
 
-@media(min-width:1000px){.narrow{display:none!important}}
-@media(min-width:1000px) and (max-width:1280px){.game{grid-template-columns:232px minmax(0,1fr) 232px;gap:12px 14px}#tools{gap:4px}#tools .code{padding:0 10px;gap:6px}}
+@media(min-width:1000px){.narrow{display:none!important}.game #tools{justify-content:space-between;gap:4px}.game #tools .code{padding:0 14px}.help{order:1;flex-basis:100%;max-width:none;text-align:center}}
+@media(min-width:1000px) and (max-width:1280px){.game{grid-template-columns:232px minmax(0,1fr) 232px;gap:12px 14px}.game #tools .code{padding:0 8px;gap:4px;font-size:15px;letter-spacing:.02em}}
 @media(max-width:999.98px){
   :root{--gap:8px}
   .lobby{grid-template-columns:minmax(0,1fr);max-width:760px}
@@ -210,7 +209,7 @@ input::placeholder{color:#b7c4b5}
   .tables{gap:8px}
   .tables .team{padding:10px 8px;gap:10px;border-radius:14px}
   .tables h2{font-size:18px;gap:7px;padding:0 2px;flex-wrap:wrap}.tables h2 small{margin:0;font-size:14px}.tables .token{width:26px;height:26px}
-  .seat{height:52px;padding:0 9px;gap:4px;font-size:16px}.tables .face{display:none}
+  .seat{height:52px;padding:0 8px;gap:3px;font-size:15px}.tables .face{display:none}
   .seat em .ic{width:16px;height:16px}
   .seat.free{height:auto;flex-direction:column;padding:4px;gap:4px}.seat.free button{flex:none;width:100%;height:44px;font-size:16px}
   .bar{width:100%;flex-direction:column;gap:10px;padding:14px}

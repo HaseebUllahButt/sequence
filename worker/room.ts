@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { DEFAULTS, newGame, play, refill, reshuffle, swap, take, tooEarly, type Game, type Settings } from '../src/rules.ts'
 import { chooseMove } from '../src/bot.ts'
-import { FULL, GONE, KICKED, LEFT, OTHER_TAB, type ChatLine, type FromServer, type RoomView, type ToServer } from '../src/proto.ts'
+import { FULL, GONE, KICKED, LEFT, OTHER_TAB, TAKEN, type ChatLine, type FromServer, type RoomView, type ToServer } from '../src/proto.ts'
 import type { Env } from './index.ts'
 
 type Seat = { kind: 'human'; pid: string } | { kind: 'bot'; name: string } | null
@@ -43,20 +43,22 @@ export class Room extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'P'))
   }
 
-  async create(code: string): Promise<boolean> {
+  async create(code: string, bots = false): Promise<boolean> {
     if (this.s) return false
     this.s = {
       code, host: '', phase: 'lobby', locked: false, settings: { ...DEFAULTS }, seats: [null, null, null], players: {}, banned: [],
       wins: [0, 0, 0], chat: [], chatId: 0, game: null, deadline: null, botAt: null, touched: Date.now(),
     }
+    if (bots) for (const i of [1, 2]) this.s.seats[i] = this.bot()
     this.save()
     return true
   }
 
-  async fetch(): Promise<Response> {
+  async fetch(req: Request): Promise<Response> {
+    const url = new URL(req.url), make = url.searchParams.get('new'), taken = make !== null && !(await this.create(url.pathname.slice(-4), make === 'bots'))
     const { 0: client, 1: server } = new WebSocketPair()
-    this.ctx.acceptWebSocket(server)
-    if (!this.s) server.close(GONE, 'No room has this code')
+    // A close before the connection is up never reaches the browser, so a refusal waits for its first message.
+    this.ctx.acceptWebSocket(server, taken ? ['taken'] : [])
     return new Response(null, { status: 101, webSocket: client })
   }
 
@@ -73,6 +75,7 @@ export class Room extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     const s = this.s
     if (!s) return ws.close(GONE, 'No room has this code')
+    if (this.ctx.getTags(ws).includes('taken')) return ws.close(TAKEN, 'Another room has this code')
     if (typeof raw !== 'string' || raw.length > 20_000) return
     let m: ToServer
     try { m = JSON.parse(raw) } catch { return }
@@ -243,9 +246,6 @@ export class Room extends DurableObject<Env> {
       case 'clear':
         if (!okSeat(m.seat) || s.seats[m.seat]?.kind !== 'bot') return 'There is no bot in that seat'
         s.seats[m.seat] = null
-        return null
-      case 'fill':
-        s.seats.forEach((x, i) => { if (!x) s.seats[i] = this.bot() })
         return null
       case 'move':
         if (!okSeat(m.from) || !okSeat(m.to)) return 'No such seat'

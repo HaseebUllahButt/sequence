@@ -1,4 +1,4 @@
-import { type FromServer, type ToServer } from './proto.ts'
+import { TAKEN, newCode, type FromServer, type ToServer } from './proto.ts'
 
 export const myKey = (() => {
   let k = localStorage.getItem('key')
@@ -15,11 +15,13 @@ export class Net {
   private over = false
   private retry = 0
   private code: string
+  private make: '' | 'room' | 'bots' // set until the new room has answered
+  private early: ToServer[] = [] // what the player did before the new room answered
   private name: () => string
-  private on: { message: (m: FromServer) => void; link: (up: boolean) => void; end: (why: string) => void }
+  private on: { code: (code: string) => void; message: (m: FromServer) => void; link: (up: boolean) => void; end: (why: string) => void }
 
-  constructor(code: string, name: () => string, on: Net['on']) {
-    this.code = code; this.name = name; this.on = on
+  constructor(code: string, make: Net['make'], name: () => string, on: Net['on']) {
+    this.code = code; this.make = make; this.name = name; this.on = on
     this.open()
     addEventListener('online', this.wake)
     document.addEventListener('visibilitychange', this.wake)
@@ -28,11 +30,12 @@ export class Net {
   private open() {
     clearTimeout(this.retry)
     if (this.over || this.ws?.readyState === WebSocket.CONNECTING) return
-    const ws = (this.ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/room/${this.code}`))
+    const ws = (this.ws = new WebSocket(`${location.origin.replace('http', 'ws')}/api/room/${this.code}${this.make && `?new=${this.make}`}`))
     ws.onopen = () => {
       this.tries = 0
       this.heard = Date.now()
       this.send({ t: 'hi', key: myKey, name: this.name() })
+      for (const m of this.early) ws.send(JSON.stringify(m))
       this.on.link(true)
       clearInterval(this.beat)
       this.beat = window.setInterval(() => {
@@ -40,11 +43,12 @@ export class Net {
         ws.send('p')
       }, 15_000)
     }
-    ws.onmessage = (e) => { this.heard = Date.now(); if (e.data !== 'P') this.on.message(JSON.parse(e.data)) }
+    ws.onmessage = (e) => { this.heard = Date.now(); if (e.data !== 'P') { this.make = ''; this.early = []; this.on.message(JSON.parse(e.data)) } }
     ws.onclose = (e) => {
       if (this.ws !== ws) return
       clearInterval(this.beat)
       if (this.over) return
+      if (e.code === TAKEN) { this.code = newCode(); this.on.code(this.code); this.open(); return }
       if (e.code >= 4400) { this.stop(); this.on.end(e.reason); return }
       this.on.link(false)
       if (this.tries > 12) { this.stop(); this.on.end('Could not reach the room'); return }
@@ -52,8 +56,10 @@ export class Net {
     }
   }
   send(m: ToServer): boolean {
-    if (this.ws?.readyState !== WebSocket.OPEN) return false
-    this.ws.send(JSON.stringify(m))
+    const up = this.ws?.readyState === WebSocket.OPEN
+    if (this.make && m.t !== 'hi') { this.early.push(m); if (!up) return true }
+    if (!up) return false
+    this.ws!.send(JSON.stringify(m))
     return true
   }
   private stop() {

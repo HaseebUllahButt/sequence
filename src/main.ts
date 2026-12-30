@@ -1,10 +1,10 @@
-import '@fontsource/rozha-one/latin-400.css'
-import '@fontsource-variable/anek-latin/wght.css'
+import '@fontsource/lilita-one/latin-400.css'
+import '@fontsource-variable/rubik/wght.css'
 import './style.css'
 import { TEAMS, cardImage, fullName, setFaces } from './art.ts'
 import facesUrl from './faces.webp'
-import { autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
-import type { ChatLine, Person, RoomView } from './proto.ts'
+import { DEFAULTS, autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
+import { newCode, type ChatLine, type Person, type RoomView } from './proto.ts'
 import type { Scene } from './scene.ts'
 import { Net } from './net.ts'
 import { play as sound, setSound, soundOn } from './sound.ts'
@@ -32,7 +32,7 @@ const roomInPath = () => /^\/([A-Za-z]{4})\/?$/.exec(location.pathname)?.[1].toU
 
 // ---------- the 3D table loads beside the first screen
 
-const fonts = Promise.all([document.fonts.load('800 40px "Anek Latin Variable"', 'A10'), document.fonts.load('40px "Rozha One"', 'C')])
+const fonts = Promise.all([document.fonts.load('800 40px "Rubik Variable"', 'A10'), document.fonts.load('40px "Lilita One"', 'C')])
 const faceArt = new Image()
 faceArt.fetchPriority = 'low' // the first picture of the board goes first
 faceArt.src = facesUrl
@@ -107,16 +107,15 @@ function home() {
       nameField()))
 }
 
-async function create(bots: boolean) {
-  if (app.classList.contains('busy')) return
-  app.classList.add('busy')
-  try {
-    const r = await fetch('/api/new', { method: 'POST' }), d = (await r.json()) as { code?: string; error?: string }
-    if (!d.code) throw new Error(d.error)
-    history.pushState(null, '', '/' + d.code)
-    enter(d.code, bots)
-  } catch (e) { toast((e as Error).message && !(e instanceof TypeError) ? (e as Error).message : 'No connection. Try again.') }
-  app.classList.remove('busy')
+/** Opens a new room at once. The browser picks the code, and the server confirms the room a moment later. */
+function create(bots: boolean) {
+  const code = newCode(), s = { ...DEFAULTS }
+  history.pushState(null, '', '/' + code)
+  if (!myName) saveName('Player')
+  connect(code, bots ? 'bots' : 'room')
+  const bot = (name: string) => (bots ? { kind: 'bot' as const, name, pid: null, on: true } : null)
+  take({ t: 'room', code, you: '', seat: 0, host: '', phase: 'lobby', locked: false, settings: s, wins: [0, 0, 0], game: null,
+    seats: [{ kind: 'human', name: myName, pid: '', on: true }, bot('Bot 1'), bot('Bot 2')], people: [{ pid: '', name: myName, on: true, seat: 0 }] })
 }
 
 function sheet(cls: string, label: string, ...kids: (Node | null)[]) {
@@ -136,7 +135,7 @@ function askCode() {
 
 function invite(code: string) {
   app.className = 'home'
-  const go = () => { if (!myName) { $('name').focus(); return } enter(code, false) }
+  const go = () => { if (!myName) { $('name').focus(); return } enter(code) }
   fill(app, h('h1', {}, 'Sequence'), h('div', { class: 'dock' }, h('p', { class: 'bigcode' }, code), nameField(go), h('button', { class: 'main', onclick: go }, 'Join room')))
   $('name').focus()
 }
@@ -144,26 +143,28 @@ function invite(code: string) {
 function route() {
   const code = roomInPath()
   if (net) { net.leave(); reset() }
-  if (!code) { home(); showcase() } else if (myName) enter(code, false)
+  if (!code) { home(); showcase() } else if (myName) enter(code)
   else { invite(code); showcase() }
 }
 function reset() { queue.length = 0; net = null; view = null; chat = []; unread = 0; chatOpen = false; picked = -1; shownGame = -1; waiting = false; document.querySelectorAll('dialog').forEach((d) => d.close()) }
 function goHome() { history.pushState(null, '', '/'); reset(); home(); showcase() }
 addEventListener('popstate', route)
 
-function enter(code: string, bots: boolean) {
+function enter(code: string) {
   if (!myName) saveName('Player')
   app.className = 'home wait'
   fill(app, h('h1', {}, 'Sequence'), h('p', { class: 'bigcode', role: 'status' }, code))
-  net = new Net(code, () => myName, {
+  connect(code, '')
+}
+function connect(code: string, make: '' | 'room' | 'bots') {
+  net = new Net(code, make, () => myName, {
+    code: (c) => { history.replaceState(null, '', '/' + c); if (view) { view = { ...view, code: c }; paint() } },
     link: (up) => { linkUp = up; document.body.classList.toggle('offline', !up); if (!up) waiting = false },
     end: (why) => { toast(why); goHome() },
     message: (m) => afterTap(() => {
       if (!net) return
       if (m.t === 'room') {
-        const first = !view
         take(m)
-        if (first && bots) net?.send({ t: 'fill' })
       } else if (m.t === 'no') { waiting = false; toast(m.why) }
       else {
         chat = m.fresh ? [...chat, ...m.lines] : m.lines

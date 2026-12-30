@@ -31,10 +31,10 @@ if (process.argv[2]) {
   const browser = await chromium.launch({ executablePath: process.argv[3], headless: true }), page = await browser.newPage()
   const art = stripTypeScriptTypes(readFileSync(new URL('../src/art.ts', import.meta.url), 'utf8')).replace(/^import .*$/gm, '').replace(/^export /gm, '')
   const rules = stripTypeScriptTypes(readFileSync(new URL('../src/rules.ts', import.meta.url), 'utf8')).replace(/^export /gm, '')
-  const font = readFileSync(new URL('../node_modules/@fontsource-variable/anek-latin/files/anek-latin-latin-wght-normal.woff2', import.meta.url)).toString('base64')
+  const font = readFileSync(new URL('../node_modules/@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2', import.meta.url)).toString('base64')
   const save = async (name: string, code: string) => {
     const url: string = await page.evaluate(`(async () => { ${rules}\n${art}\n${drawWood}\nconst seeded = ${seeded}
-      const f = new FontFace('Anek Latin Variable', 'url(data:font/woff2;base64,${font})', { weight: '100 800' }); document.fonts.add(await f.load())
+      const f = new FontFace('Rubik Variable', 'url(data:font/woff2;base64,${font})', { weight: '300 900' }); document.fonts.add(await f.load())
       return (${code}).toDataURL('image/webp', ${name === 'faces.webp' ? 0.6 : 0.74}) })()`)
     writeFileSync(new URL('../src/' + name, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
   }

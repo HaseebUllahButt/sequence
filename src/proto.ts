@@ -32,7 +32,6 @@ export type ToServer =
   | { t: 'lock'; on: boolean }
   | { t: 'bot'; seat: number }
   | { t: 'clear'; seat: number }
-  | { t: 'fill' }
   | { t: 'move'; from: number; to: number }
   | { t: 'kick'; pid: string }
   | { t: 'host'; pid: string }
@@ -45,5 +44,8 @@ export type ToServer =
   | { t: 'chat'; text: string }
   | { t: 'leave' }
 
-/** Close codes: the browser must not reconnect after these. */
-export const GONE = 4404, KICKED = 4403, FULL = 4409, OTHER_TAB = 4410, LEFT = 4400
+const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+export const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => LETTERS[n % LETTERS.length]).join('')
+
+/** Close codes: the browser must not reconnect after these. After TAKEN it tries another code. */
+export const GONE = 4404, KICKED = 4403, FULL = 4409, OTHER_TAB = 4410, TAKEN = 4411, LEFT = 4400
