@@ -5,7 +5,7 @@ import { TEAMS, cardImage, fullName, setFaces } from './art.ts'
 import facesUrl from './faces.webp'
 import { DEFAULTS, autoHand, findLines, isDead, isWild, isWind, lineCount, makeLayout, targets, type Line, type Settings } from './rules.ts'
 import { newCode, type ChatLine, type Person, type RoomView } from './proto.ts'
-import type { Scene } from './scene.ts'
+import { Scene } from './scene.ts'
 import { Net } from './net.ts'
 import { play as sound, setSound, soundOn } from './sound.ts'
 import { fill, h, icon, toast, token } from './ui.ts'
@@ -40,29 +40,24 @@ const faces = faceArt.decode().then(() => {
   setFaces(faceArt)
   if (view?.game) { document.getElementById('hand')?.replaceChildren(); paint() }
 }).catch(() => {})
-const loading = Promise.all([import('./scene.ts'), fonts, faces]).then(([m]) => {
-  scene = new m.Scene(canvas)
+const failed = (e: unknown) => { console.error(e); toast('The 3D table could not start. Turn on graphics acceleration in this browser.') }
+const CLASSIC = makeLayout('classic')
+try {
+  scene = new Scene(canvas, $('poster') as HTMLImageElement, CLASSIC.join(), Promise.all([fonts, faces]))
   scene.onLand = (k) => sound(k)
-  scene.onReady = () => { sessionStorage.removeItem('reloaded'); canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
+  scene.onFail = failed
+  scene.onReady = () => { canvas.classList.add('ready'); setTimeout(() => $('poster').remove(), 500) }
   ;(window as unknown as { scene: Scene }).scene = scene
-  if (view) { shownGame = -1; paint() } else showcase()
-}).catch((e) => {
-  console.error(e)
-  // Right after an update, an old page can ask for a file that is gone. One reload gets the new page.
-  if (/import/i.test(String(e)) && !sessionStorage.getItem('reloaded')) { sessionStorage.setItem('reloaded', '1'); location.reload(); return }
-  toast('The 3D table could not start. Turn on graphics acceleration in this browser.')
-})
+} catch (e) { failed(e) }
 
 /** The first screen: the real board, seen low across the table, with a line being made. */
 function showcase() {
   if (!scene || view) return
   const b = new Array<number>(100).fill(-1)
   scene.highlight(null)
-  scene.showBoard(true)
-  scene.setLayout(makeLayout('classic'))
+  scene.setLayout(CLASSIC)
   for (const [c, t] of [[33, 1], [34, 1], [43, 2], [25, 2], [64, 1], [57, 1], [47, 2], [72, 2], [66, 0], [18, 0], [81, 1], [58, 2]]) b[c] = t
   scene.sync(b, [], -1, true)
-  aim(true)
   const run = [35, 44, 53, 62, 71]
   run.forEach((c, i) => setTimeout(() => {
     if (view || !scene) return
@@ -74,13 +69,14 @@ function showcase() {
 function aim(jump = false) {
   const st = document.getElementById('stage'), w = innerWidth, ht = innerHeight
   let to: Rect, tilt: number
-  if (st) { const r = st.getBoundingClientRect(); to = { x: r.x, y: r.y, w: r.width, h: r.height }; tilt = wide.matches ? 0.3 : 0.1 }
+  if (st && app.classList.contains('lobby') && !wide.matches) { to = { x: -w * 0.04, y: st.getBoundingClientRect().y, w: w * 1.08, h: w * 1.24 }; tilt = 0.5 } // the room sheet lies on the board
+  else if (st) { const r = st.getBoundingClientRect(); to = { x: r.x, y: r.y, w: r.width, h: r.height }; tilt = app.classList.contains('lobby') ? 0.42 : wide.matches ? 0.3 : 0.1 }
   else if (w < 700) { to = { x: -w * 0.18, y: ht * 0.2, w: w * 1.36, h: ht * 0.48 }; tilt = 0.86 }
   else { to = { x: w * 0.5 - Math.min(w * 0.42, ht * 0.95), y: ht * 0.16, w: Math.min(w * 0.84, ht * 1.9), h: ht * 0.6 }; tilt = 0.98 }
   scene?.look(to, tilt, jump)
   // Until the 3D table is ready, a flat picture of the board stands in the same place.
   const poster = document.getElementById('poster')
-  if (poster && to.w > 20 && to.h > 20) { poster.style.transform = flat(to, tilt, 1024); poster.classList.toggle('on', !app.classList.contains('lobby')) }
+  if (poster && to.w > 20 && to.h > 20) { poster.style.transform = flat(to, tilt, 1024); poster.classList.toggle('on', !view?.game || view.game.layout.join() === CLASSIC.join()) }
 }
 new ResizeObserver(() => aim(true)).observe(document.documentElement)
 // The board follows its free space, which changes when the team boxes fill up.
@@ -119,7 +115,7 @@ function create(bots: boolean) {
 }
 
 function sheet(cls: string, label: string, ...kids: (Node | null)[]) {
-  const d = h('dialog', { class: 'sheet ' + cls, 'aria-label': label, onclick: (e: Event) => { if (e.target === d) d.close() }, onclose: () => d.remove() },
+  const d = h('dialog', { class: 'sheet paper ' + cls, 'aria-label': label, onclick: (e: Event) => { if (e.target === d) d.close() }, onclose: () => d.remove() },
     h('div', { class: 'in' }, h('button', { class: 'round x', 'aria-label': 'Close', onclick: () => d.close() }, icon.close()), ...kids))
   document.body.append(d)
   d.showModal()
@@ -226,7 +222,7 @@ function paint() {
   const want = v.phase === 'lobby' ? 'lobby' : 'game'
   if (mode !== want || !document.getElementById('side')) { document.querySelectorAll<HTMLDialogElement>('dialog.rules').forEach((d) => d.close()); build(want) }
   document.title = v.phase === 'play' && v.game!.turn === v.seat ? 'Your turn · Sequence' : `${v.code} · Sequence`
-  if (want === 'lobby') { paintLobby(); if (scene) { shownGame = 0; scene.showBoard(false) } }
+  if (want === 'lobby') { paintLobby(); if (scene) { shownGame = 0; scene.highlight(null); scene.setLayout(CLASSIC); scene.sync(new Array(100).fill(-1), [], -1, true) } }
   else paintGame()
   paintPeople()
 }
@@ -238,12 +234,12 @@ function build(want: string) {
   const side = h('section', { id: 'side', 'aria-label': 'Chat' }, h('div', { id: 'talk' }), h('ol', { id: 'log' }),
     h('form', { id: 'say', onsubmit: (e: Event) => { e.preventDefault(); const i = $('msg') as HTMLInputElement, text = i.value.trim(); if (text && net?.send({ t: 'chat', text })) i.value = '' } },
       h('input', { id: 'msg', maxlength: 200, placeholder: 'Message', 'aria-label': 'Message', autocomplete: 'off', enterkeyhint: 'send' }), h('button', { class: 'round', 'aria-label': 'Send' }, icon.send())))
-  if (want === 'lobby') fill(app, tools, h('main', { id: 'room' }), side)
+  if (want === 'lobby') fill(app, tools, h('div', { id: 'stage' }), h('main', { id: 'room', class: 'paper' }), side)
   else fill(app, tools, h('div', { id: 'teams' }), h('div', { id: 'stage' }), h('div', { id: 'foot' }, h('button', { id: 'bank', class: 'pile', onclick: tapBank }), h('p', { id: 'note' }), h('button', { id: 'spent', class: 'pile', onclick: tapSpent }), h('div', { id: 'hand' }), h('div', { id: 'end' })), side)
   app.classList.toggle('chatting', chatOpen)
   paintChat()
   room.disconnect()
-  if (want === 'game') room.observe($('stage'))
+  room.observe($('stage'))
   aim(shownGame < 0)
 }
 
@@ -305,22 +301,24 @@ function paintLobby() {
   const v = view!, host = isHost(), s = v.settings
   const empty = v.seats.filter((x) => !x).length
   const watching = v.people.filter((p) => p.seat < 0)
+  const two = s.perTeam === 2
   const seat = (i: number) => {
     const x = v.seats[i], me = i === v.seat, k = 'seat' + i
     if (!x) return h('div', { class: 'seat free' },
-      h('button', { class: 'sit', 'data-k': k, onclick: () => net?.send({ t: 'sit', seat: i }) }, 'Sit here'),
-      host ? h('button', { class: 'addbot', 'data-k': k + 'b', onclick: () => net?.send({ t: 'bot', seat: i }) }, 'Add bot') : null)
-    return h('button', { class: 'seat' + (me ? ' me' : '') + (x.on ? '' : ' away'), 'data-k': k, 'data-pid': x.pid, disabled: !(me || host), onclick: () => seatMenu(i) },
-      letter(x.name), h('span', {}, x.name), x.on ? null : h('small', {}, 'away'), x.pid && v.host === x.pid ? h('em', { title: 'Host' }, icon.crown()) : null)
+      h('button', { class: 'sit', 'data-k': k, 'aria-label': 'Sit here', onclick: () => net?.send({ t: 'sit', seat: i }) }, two ? 'Sit' : 'Sit here'),
+      host ? h('button', { class: 'addbot', 'data-k': k + 'b', 'aria-label': 'Add bot', onclick: () => net?.send({ t: 'bot', seat: i }) }, two ? 'Bot' : 'Add bot') : null)
+    return h('button', { class: 'seat' + (x.on ? '' : ' away'), 'data-k': k, 'data-pid': x.pid, disabled: !(me || host), onclick: () => seatMenu(i) },
+      h('span', {}, x.name), x.on ? null : h('small', {}, 'away'), x.kind === 'human' && v.host === x.pid ? h('em', { title: 'Host' }, icon.crown()) : null)
   }
   fill($('room'),
-    h('button', { class: 'codebig', 'data-k': 'bigcode', 'aria-label': `Share room ${v.code}`, onclick: share }, h('b', {}, v.code), h('span', {}, icon.share(), 'Share')),
-    h('div', { class: 'tables' + (s.perTeam === 2 ? ' two' : ''), style: `--n:${s.teams}` }, ...Array.from({ length: s.teams }, (_, t) =>
-      h('div', { class: 'team', style: `--t:var(--t${t})` }, h('h2', {}, token(t), TEAMS[t].name, v.wins[t] ? h('small', {}, `${v.wins[t]} won`) : null), h('div', { class: 'cards' }, ...Array.from({ length: s.perTeam }, (_, k) => seat(t + k * s.teams)))))),
+    h('header', {}, h('h1', { class: 'code' }, v.code), h('button', { class: 'plain', 'data-k': 'bigcode', 'aria-label': `Share room ${v.code}`, onclick: share }, icon.share(), 'Share')),
+    h('div', { class: 'tables' + (two ? ' two' : ''), style: `--p:${s.perTeam}` }, ...Array.from({ length: s.teams }, (_, t) =>
+      h('div', { class: 'team', role: 'group', 'aria-label': `${TEAMS[t].name} team`, style: `--t:var(--t${t});--on:${t === 1 ? 'var(--ink)' : 'var(--ivory)'}` }, token(t), ...Array.from({ length: s.perTeam }, (_, k) => seat(t + k * s.teams)), v.wins[t] ? h('small', {}, `${v.wins[t]} won`) : null))),
     watching.length ? h('p', { class: 'watch' }, 'Watching: ', ...watching.flatMap((p, i) => [i ? ', ' : null, host && p.pid !== v.you ? h('button', { class: 'link', onclick: () => personMenu(p) }, p.name) : p.name])) : null,
     h('div', { class: 'bar' },
-      row('Teams', s.teams, [[2, '2'], [3, '3']], (x) => set({ teams: x as 2 | 3 })),
-      row('Players in a team', s.perTeam, [[1, '1'], [2, '2']], (x) => set({ perTeam: x as 1 | 2 })),
+      h('div', { class: 'both' },
+        row('Teams', s.teams, [[2, '2'], [3, '3']], (x) => set({ teams: x as 2 | 3 })),
+        row('Players in a team', s.perTeam, [[1, '1'], [2, '2']], (x) => set({ perTeam: x as 1 | 2 }), 'Per team')),
       row('Mode', s.mode ?? 'normal', [['normal', 'Normal'], ['manual', 'Manual']], (x) => set({ mode: x })),
       s.mode === 'manual' ? h('p', { class: 'help' }, 'You draw your own cards from the bank. Play too early and you lose the card.') : null,
       row('Bots', s.level, [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], (x) => set({ level: x }))),
@@ -332,9 +330,9 @@ function paintLobby() {
   paintRules()
 }
 const set = (patch: Partial<Settings>) => { net?.send({ t: 'set', patch }) }
-function row<T extends string | number>(label: string, now: T, opts: [T, string][], go: (x: T) => void) {
+function row<T extends string | number>(label: string, now: T, opts: [T, string][], go: (x: T) => void, text = label) {
   const host = isHost()
-  return h('div', { class: 'opt', role: 'group', 'aria-label': label }, h('span', {}, label), h('div', { class: 'seg' }, ...opts.map(([x, name]) => h('button', { 'data-k': label + x, 'aria-pressed': String(x === now), disabled: !host && x !== now, onclick: () => host && x !== now && go(x) }, name))))
+  return h('div', { class: 'opt', role: 'group', 'aria-label': label }, h('span', {}, text), h('div', { class: 'seg' }, ...opts.map(([x, name]) => h('button', { 'data-k': label + x, 'aria-pressed': String(x === now), disabled: !host && x !== now, onclick: () => host && x !== now && go(x) }, name))))
 }
 function openRules() { sheet('rules', 'Rules', h('h2', {}, 'Rules'), h('div', { id: 'rules' })); paintRules() }
 function paintRules() {
@@ -393,7 +391,6 @@ function paintGame() {
   const v = view!, g = v.game!, s = v.settings
   if (scene) {
     const fresh = shownGame <= 0
-    scene.showBoard(true)
     scene.setLayout(g.layout)
     scene.sync(g.board, g.lines, g.last && g.last.kind !== 'swap' ? g.last.cell : -1, fresh)
     shownGame = 1
@@ -584,4 +581,3 @@ wide.addEventListener('change', () => { if (view) { paint(); requestAnimationFra
 
 route()
 aim()
-void loading

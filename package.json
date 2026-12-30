@@ -11,13 +11,11 @@
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^6.0.0",
-    "@fontsource/lilita-one": "^6.0.0",
-    "three": "^0.188.0"
+    "@fontsource/lilita-one": "^6.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261225.1",
     "@types/node": "^26.6.12",
-    "@types/three": "^0.188.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

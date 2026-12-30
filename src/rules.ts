@@ -67,22 +67,25 @@ export function shuffle<T>(a: T[], rnd = trueRandom): T[] {
   return a
 }
 
-/**
- * Our own board: every card and its twin sit opposite each other through the centre.
- * The low cards start at two corners and the aces meet in the middle.
- */
+/** The order of the cards on the printed board. The four corners are free. */
+const PRINTED = `
+  ** 2S 3S 4S 5S 6S 7S 8S 9S **
+  6C 5C 4C 3C 2C AH KH QH TH TS
+  7C AS 2D 3D 4D 5D 6D 7D 9H QS
+  8C KS 6C 5C 4C 3C 2C 8D 8H KS
+  9C QS 7C 6H 5H 4H AH 9D 7H AS
+  TC TS 8C 7H 2H 3H KH TD 6H 2D
+  QC 9S 9C 8H 9H TH QH QD 5H 3D
+  KC 8S TC QC KC AC AD KD 4H 4D
+  AC 7S 6S 5S 4S 3S 2S 2H 3H 5D
+  ** AD KD QD TD 9D 8D 7D 6D **`
+
 export function makeLayout(kind: Settings['board'], rnd = trueRandom): number[] {
-  const cards: number[] = []
-  for (let r = 0; r < 13; r++) if (r !== JACK) for (const s of [0, 1, 2, 3]) cards.push(s * 13 + r)
-  const half: number[] = []
-  for (let c = 0; c < 50; c++) if (!isCorner(c)) half.push(c)
-  if (kind === 'shuffled') shuffle(cards, rnd)
-  else half.sort((a, b) => diag(a) - diag(b) || a - b)
-  const out = new Array<number>(100).fill(CORNER)
-  half.forEach((cell, i) => { out[cell] = cards[i]; out[99 - cell] = cards[i] })
-  return out
+  const cards = PRINTED.trim().split(/\s+/).map((c) => (c === '**' ? CORNER : 'SHCD'.indexOf(c[1]) * 13 + '23456789TJQKA'.indexOf(c[0])))
+  if (kind === 'classic') return cards
+  const mixed = shuffle(cards.filter((c) => c !== CORNER), rnd)
+  return cards.map((c) => (c === CORNER ? CORNER : mixed.pop()!))
 }
-const diag = (c: number) => Math.floor(c / 10) * 2 + (c % 10)
 
 /** All rows of five on the board: 192 of them. */
 export const WINDOWS: number[][] = []
